@@ -1,0 +1,378 @@
+// BoliFlow API — PostgreSQL Schema (Prisma)
+// Multi-tenant SaaS POS System
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum TenantStatus {
+  ACTIVE
+  TRIALING
+  SUSPENDED
+  CANCELLED
+}
+
+enum PlanType {
+  FREE
+  LITE
+  PRO
+  ENTERPRISE
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  OWNER
+  MANAGER
+  CASHIER
+  KITCHEN
+}
+
+enum OrderStatus {
+  NEW
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum OrderType {
+  TAKEOUT
+  DINE_IN
+  DELIVERY
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  QR_PAY
+  BANK_TRANSFER
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Core Models
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id        String       @id @default(uuid())
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(ACTIVE)
+  plan      PlanType     @default(FREE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  users       User[]
+  outlets      Outlet[]
+  products     Product[]
+  categories   Category[]
+  customers    Customer[]
+  orders       Order[]
+  shifts       Shift[]
+  settings     Setting[]
+  subscription Subscription?
+  emailSettings TenantEmailSettings?
+  auditLogs    AuditLog[]
+
+  @@map("tenants")
+}
+
+model User {
+  id        String    @id @default(uuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  email     String    @unique
+  password  String
+  role      UserRole  @default(CASHIER)
+  active    Boolean   @default(true)
+  passwordResetToken String?
+  passwordResetAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  orders   Order[]
+  shifts   Shift[]
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+model Outlet {
+  id        String  @id @default(uuid())
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  code      String  @unique
+  address   String?
+  phone     String?
+  active    Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  orders  Order[]
+  shifts  Shift[]
+
+  @@index([tenantId])
+  @@map("outlets")
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  icon      String?
+  badgeColor String?
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  products Product[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("categories")
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name        String
+  description String?
+  sku         String?
+  price       Decimal  @db.Decimal(10, 2)
+  unit        String?  @default("1 pc")
+  image       String?
+  isSignature Boolean  @default(false)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderItems OrderItem[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
+  @@index([categoryId])
+  @@map("products")
+}
+
+model Customer {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name       String
+  phone      String?
+  email      String?
+  address    String?
+  loyaltyPts Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([tenantId])
+  @@index([phone])
+  @@map("customers")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Order Models
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Order {
+  id          String      @id @default(uuid())
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId    String?
+  outlet      Outlet?     @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  customerId  String?
+  customer    Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  cashierId   String
+  cashier     User        @relation(fields: [cashierId], references: [id], onDelete: Cascade)
+  orderNo     String
+  status      OrderStatus @default(NEW)
+  orderType   OrderType   @default(TAKEOUT)
+  subtotal    Decimal     @db.Decimal(10, 2)
+  discount    Decimal     @db.Decimal(10, 2) @default(0)
+  tax         Decimal     @db.Decimal(10, 2) @default(0)
+  total       Decimal     @db.Decimal(10, 2)
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  items    OrderItem[]
+  payments Payment[]
+
+  @@unique([tenantId, orderNo])
+  @@index([tenantId])
+  @@index([outletId])
+  @@index([customerId])
+  @@index([cashierId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int
+  price     Decimal @db.Decimal(10, 2)
+  total     Decimal @db.Decimal(10, 2)
+  notes     String?
+  modifiers Json?
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id        String        @id @default(uuid())
+  orderId   String
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method    PaymentMethod
+  amount    Decimal       @db.Decimal(10, 2)
+  status    PaymentStatus @default(COMPLETED)
+  reference String?
+  createdAt DateTime      @default(now())
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shift Management
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Shift {
+  id            String     @id @default(uuid())
+  tenantId      String
+  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId      String
+  outlet        Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cashierName   String
+  counterName   String
+  status        ShiftStatus @default(OPEN)
+  openingFloat  Decimal    @db.Decimal(10, 2)
+  closingFloat  Decimal?   @db.Decimal(10, 2)
+  variance      Decimal?   @db.Decimal(10, 2)
+  notes         String?
+  salesSummary  Json?
+  openedAt      DateTime   @default(now())
+  closedAt      DateTime?
+
+  @@index([tenantId])
+  @@index([outletId])
+  @@index([userId])
+  @@index([status])
+  @@map("shifts")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Settings & Audit
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Setting {
+  id       String @id @default(uuid())
+  tenantId String @unique
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key      String
+  value    Json
+
+  @@map("settings")
+}
+
+model Subscription {
+  id          String    @id @default(uuid())
+  tenantId    String    @unique
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan        PlanType  @default(FREE)
+  status      String    @default("TRIAL")
+  trialEndsAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("subscriptions")
+}
+
+enum EmailProviderType {
+  MAILGUN
+  SMTP
+}
+
+enum SmtpEncryption {
+  TLS
+  SSL
+  NONE
+}
+
+model TenantEmailSettings {
+  id              String          @id @default(uuid())
+  tenantId        String          @unique
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider        EmailProviderType @default(SMTP)
+  smtpHost        String?
+  smtpPort        Int?
+  smtpUser        String?
+  smtpPassword    String?
+  smtpEncryption  SmtpEncryption  @default(TLS)
+  fromName        String?
+  fromEmail       String?
+  replyTo         String?
+  enabled         Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@map("tenant_email_settings")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  oldData   Json?
+  newData   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

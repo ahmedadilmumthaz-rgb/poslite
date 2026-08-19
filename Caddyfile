@@ -1,0 +1,41 @@
+# BoliFlow POS — Caddyfile
+# Automatic HTTPS with Let's Encrypt
+# Subdomains: app.l, api.l, files.l, status.l
+#
+# DNS Required ( wildcard or individual ):
+#   app.l.boliflow.com   → VPS IP
+#   api.l.boliflow.com   → VPS IP
+#   files.l.boliflow.com → VPS IP
+#   status.l.boliflow.com → VPS IP
+
+{$CADDY_DOMAIN:l.boliflow.com} {
+
+    # ── Frontend (app.l.boliflow.com) ──
+    handle app.{$CADDY_DOMAIN} {
+        reverse_proxy frontend:80
+    }
+
+    # ── API (api.l.boliflow.com) ──
+    handle api.{$CADDY_DOMAIN} {
+        reverse_proxy api:3000 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # ── MinIO Console (files.l.boliflow.com) ──
+    handle files.{$CADDY_DOMAIN} {
+        reverse_proxy minio:9001
+    }
+
+    # ── Monitoring (status.l.boliflow.com) ──
+    handle status.{$CADDY_DOMAIN} {
+        reverse_proxy uptime-kuma:3001
+    }
+
+    # ── Default: redirect to app ──
+    handle {
+        redir https://app.{$CADDY_DOMAIN}{uri} permanent
+    }
+}
