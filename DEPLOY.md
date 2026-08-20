@@ -525,19 +525,37 @@ psql -U boliflow -d boliflow -c "SELECT 1"
 
 ## B6. Redis Setup
 
-### B6.1 Start Redis
+### B6.1 Configure Redis
+
+```bash
+# Set password
+REDIS_PASSWORD=$(openssl rand -hex 24)
+echo "Your Redis password: $REDIS_PASSWORD"
+
+# Configure Redis
+sed -i 's/^# requirepass foobared/requirepass '"$REDIS_PASSWORD"'/' /etc/redis/redis.conf
+sed -i 's/^bind 127.0.0.1.*/bind 127.0.0.1/' /etc/redis/redis.conf
+sed -i 's/^protected-mode no/protected-mode yes/' /etc/redis/redis.conf
+
+# Restart Redis
+systemctl restart redis-server
+```
+
+### B6.2 Start and enable Redis
 
 ```bash
 systemctl start redis-server
 systemctl enable redis-server
 ```
 
-### B6.2 Verify
+### B6.3 Verify
 
 ```bash
-redis-cli ping
+redis-cli -a $REDIS_PASSWORD ping
 # Should return: PONG
 ```
+
+> **Save the Redis password** — add it to your `.env` as `REDIS_URL=redis://:${REDIS_PASSWORD}@localhost:6379`
 
 ---
 
@@ -602,8 +620,8 @@ server {
     ssl_certificate /etc/letsencrypt/live/app.l.boliflow.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/app.l.boliflow.com/privkey.pem;
 
-    # Frontend files
-    root /opt/boliflow/frontend/public;
+    # Frontend files (index.html, js/, css/, src/ are in project root)
+    root /opt/boliflow;
     index index.html;
 
     # SPA fallback

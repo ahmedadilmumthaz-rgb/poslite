@@ -104,7 +104,7 @@ export class EmailService {
   // ── Convenience Methods ──
 
   async sendPasswordReset(to: string, resetToken: string, userName: string) {
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:8080'}/reset-password?token=${resetToken}`;
+    const resetUrl = `${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/reset-password?token=${resetToken}`;
 
     const html = `
       <!DOCTYPE html>
@@ -138,7 +138,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: 'BoliFlow', email: 'noreply@boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
       to: [{ email: to }],
       subject: 'Reset Your BoliFlow Password',
       html,
@@ -172,7 +172,7 @@ export class EmailService {
                 <li>Check reports daily</li>
               </ul>
             </div>
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:8080'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+            <a href="${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
               Open Your POS →
             </a>
           </div>
@@ -185,7 +185,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: 'BoliFlow', email: 'noreply@boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
       to: [{ email: to }],
       subject: `Welcome to BoliFlow — ${tenantName} is Live!`,
       html,
@@ -213,7 +213,7 @@ export class EmailService {
                 Upgrade now to keep your data, products, and settings safe.
               </p>
             </div>
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:8080'}/settings" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+            <a href="${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/settings" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
               Upgrade to Pro →
             </a>
           </div>
@@ -226,7 +226,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: 'BoliFlow', email: 'noreply@boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
       to: [{ email: to }],
       subject: `Your BoliFlow Trial Expires in ${daysLeft} Day${daysLeft === 1 ? '' : 's'}`,
       html,
@@ -394,7 +394,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: 'BoliFlow Security', email: 'security@boliflow.com' },
+      from: { name: 'BoliFlow Security', email: process.env.MAILGUN_FROM_EMAIL || 'security@l.boliflow.com' },
       to: [{ email: to }],
       subject: `Security Alert: ${action}`,
       html,

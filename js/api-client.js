@@ -1,7 +1,7 @@
 // BoliFlow POS — API Client
 // Connects frontend to backend via REST API with offline fallback
 
-const API_BASE = localStorage.getItem('boliflow_api_url') || 'http://localhost:3000/api';
+const API_BASE = localStorage.getItem('boliflow_api_url') || '/api';
 
 class ApiClient {
   constructor() {

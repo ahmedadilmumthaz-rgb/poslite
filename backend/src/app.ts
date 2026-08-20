@@ -27,7 +27,7 @@ const env = loadEnv();
 // Create Fastify instance
 const fastify = Fastify({
   logger: {
-    level: env.NODE_ENV === 'development' ? 'info' : 'warn',
+    level: env.NODE_ENV === 'development' ? 'info' : 'info',
     transport: env.NODE_ENV === 'development' ? {
       target: 'pino-pretty',
       options: { colorize: true, translateTime: 'HH:MM:ss' },
@@ -39,7 +39,7 @@ const fastify = Fastify({
 async function bootstrap() {
   // CORS
   await fastify.register(cors, {
-    origin: env.NODE_ENV === 'development' ? true : ['https://boliflow.app'],
+    origin: env.NODE_ENV === 'development' ? true : [env.FRONTEND_URL],
     credentials: true,
   });
 
@@ -100,6 +100,15 @@ async function bootstrap() {
     fastify.log.error(err);
     process.exit(1);
   }
+
+  // Graceful shutdown
+  const shutdown = async (signal: string) => {
+    fastify.log.info(`Received ${signal}, shutting down gracefully`);
+    await fastify.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 bootstrap();
