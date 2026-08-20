@@ -1,0 +1,17 @@
+node_modules/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+!.env.development
+!.env.staging
+!.env.production
+codegraph/
+*.log
+backups/
+docker-data/
+minio-data/
+coverage/
+*.md
+!README.md

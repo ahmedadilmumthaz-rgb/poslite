@@ -231,14 +231,14 @@ docker compose exec api npx prisma migrate deploy
 ### A6.2 Seed demo data
 
 ```bash
-docker compose exec api npx tsx prisma/seed.ts
+docker compose exec api npx prisma db seed
 ```
 
 ### A6.3 Verify
 
 ```bash
-docker compose exec api npx prisma studio
-# Opens at http://localhost:5555 (if port exposed)
+docker compose exec api npx prisma migrate status
+# Should show: "Database schema is up to date"
 ```
 
 ---
@@ -583,10 +583,17 @@ npx prisma migrate deploy
 ### B7.4 Seed demo data
 
 ```bash
-npx tsx prisma/seed.ts
+npx prisma db seed
 ```
 
-### B7.5 Test backend starts
+### B7.5 Verify migration status
+
+```bash
+npx prisma migrate status
+# Should show: "Database schema is up to date"
+```
+
+### B7.6 Test backend starts
 
 ```bash
 npx tsx src/app.ts &
@@ -598,6 +605,9 @@ kill %1
 ---
 
 ## B8. Frontend Setup
+
+> **Note:** The frontend is vanilla HTML/JS/CSS — no build step, no `npm install`, no framework.
+> All frontend files (`index.html`, `js/`, `css/`, `src/`) are in the project root `/opt/boliflow/`.
 
 ### B8.1 Configure Nginx
 
@@ -1130,7 +1140,7 @@ cd backend
 npm install
 npx prisma generate
 npx prisma migrate deploy
-npx tsx prisma/seed.ts
+npx prisma db seed
 
 # Setup Nginx
 # (copy Nginx config from B8.1)
@@ -1141,7 +1151,7 @@ rm -f /etc/nginx/sites-enabled/default
 certbot certonly --standalone -d app.l.boliflow.com -d api.l.boliflow.com
 systemctl restart nginx
 
-# Start API
+# Start API (frontend is served by Nginx from /opt/boliflow/)
 cd /opt/boliflow/backend
 npx tsx src/app.ts &
 
