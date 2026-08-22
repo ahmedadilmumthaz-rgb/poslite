@@ -1,5 +1,5 @@
 // BoliFlow Core — Auth Module
-// Real API authentication with JWT + offline fallback to demo mode
+// JWT authentication against the API (no offline/demo fallback in production)
 
 import { Persistence, STORAGE_KEYS } from './persistence.js';
 import { bus, EVENTS } from './events.js';
@@ -36,33 +36,12 @@ class AuthManager {
       const stored = JSON.parse(localStorage.getItem('boliflow_current_user') || 'null');
       if (stored && stored.id) return stored;
     } catch {}
-    return this.getDefaultUser();
+    return null;
   }
 
   async signIn({ email = '', password = '' }) {
-    // Try real API first
-    if (api.isOnline()) {
-      try {
-        const data = await api.login(email, password);
-        this.user = data.user;
-        authPersistence.save(this.user);
-        bus.emit(EVENTS.ROLE_CHANGED, { user: this.user });
-        return this.user;
-      } catch (err) {
-        console.warn('[Auth] API login failed:', err.message);
-        // Fall through to demo mode
-      }
-    }
-
-    // Fallback: demo mode
-    this.user = {
-      id: 'user-demo',
-      email: email || 'demo@boliflow.com',
-      name: 'Demo Cashier',
-      role: 'MANAGER',
-      tenantId: 'tenant-1',
-      createdAt: new Date().toISOString()
-    };
+    const data = await api.login(email, password);
+    this.user = data.user;
     authPersistence.save(this.user);
     bus.emit(EVENTS.ROLE_CHANGED, { user: this.user });
     return this.user;
@@ -72,25 +51,6 @@ class AuthManager {
     this.user = null;
     authPersistence.clear();
     api.clearTokens();
-  }
-
-  setRole(role) {
-    if (this.user) {
-      this.user.role = role;
-      authPersistence.save(this.user);
-      bus.emit(EVENTS.ROLE_CHANGED, { user: this.user });
-    }
-  }
-
-  getDefaultUser() {
-    return {
-      id: 'user-demo',
-      email: 'demo@boliflow.com',
-      name: 'Demo Cashier',
-      role: 'MANAGER',
-      tenantId: 'tenant-1',
-      createdAt: new Date().toISOString()
-    };
   }
 
   isAuthenticated() {

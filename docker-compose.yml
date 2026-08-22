@@ -91,6 +91,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:-boliflow_super_secret_jwt_key_32bytes_min}
       REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:-boliflow_super_secret_refresh_token_32bytes}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
+      MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
+      MAILGUN_FROM_NAME: ${MAILGUN_FROM_NAME:-BoliFlow}
+      MAILGUN_FROM_EMAIL: ${MAILGUN_FROM_EMAIL:-noreply@l.boliflow.com}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-Platform Super Admin}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
     depends_on:

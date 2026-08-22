@@ -22,20 +22,48 @@ async function main() {
   });
   console.log(`✅ Tenant: ${tenant.name}`);
 
-  // ── User ──
-  const hashedPassword = await bcrypt.hash('password123', 12);
+  // ── Store Manager (demo tenant) ──
+  const hashedPassword = await bcrypt.hash('Password1', 12);
   const user = await prisma.user.upsert({
     where: { email: 'admin@demo.com' },
-    update: {},
+    update: { role: 'MANAGER' },
     create: {
       tenantId: tenant.id,
-      name: 'Admin User',
+      name: 'Demo Store Manager',
       email: 'admin@demo.com',
       password: hashedPassword,
-      role: 'OWNER',
+      role: 'MANAGER',
     },
   });
-  console.log(`✅ User: ${user.email}`);
+  console.log(`✅ Store Manager: ${user.email}`);
+
+  // ── Platform Tenant (home for the SUPER_ADMIN) ──
+  const platformTenant = await prisma.tenant.upsert({
+    where: { slug: 'platform' },
+    update: {},
+    create: {
+      name: 'BoliFlow Platform',
+      slug: 'platform',
+      plan: 'ENTERPRISE',
+      status: 'ACTIVE',
+    },
+  });
+  console.log(`✅ Platform Tenant: ${platformTenant.name}`);
+
+  // ── SUPER_ADMIN (tenant management user) ──
+  const superAdminPassword = await bcrypt.hash('Password1', 12);
+  const superAdmin = await prisma.user.upsert({
+    where: { email: 'superadmin@boliflow.com' },
+    update: { role: 'SUPER_ADMIN' },
+    create: {
+      tenantId: platformTenant.id,
+      name: 'Platform Super Admin',
+      email: 'superadmin@boliflow.com',
+      password: superAdminPassword,
+      role: 'SUPER_ADMIN',
+    },
+  });
+  console.log(`✅ Super Admin: ${superAdmin.email}`);
 
   // ── Outlet ──
   const outlet = await prisma.outlet.upsert({
@@ -127,7 +155,8 @@ async function main() {
 
   console.log('\n🌱 Seed completed!');
   console.log('─────────────────────────────');
-  console.log('Login: admin@demo.com / password123');
+  console.log('Super Admin (tenant management): superadmin@boliflow.com / Password1');
+  console.log('Store Manager (demo tenant):     admin@demo.com / Password1');
 }
 
 main()

@@ -16,6 +16,28 @@ const LS = {
   MODIFIER_GROUPS: 'bolipos_modgroups_v1',
 };
 
+// Normalize frontend payment method -> backend PaymentMethod enum
+const PAYMENT_METHOD_MAP = {
+  cash: 'CASH',
+  card: 'CARD',
+  qr: 'QR_PAY',
+  'qr_pay': 'QR_PAY',
+  'bank_transfer': 'BANK_TRANSFER',
+  bank: 'BANK_TRANSFER',
+  other: 'OTHER',
+  split: 'OTHER',
+};
+
+function normalizePaymentMethod(method) {
+  const key = String(method || 'cash').toLowerCase();
+  return PAYMENT_METHOD_MAP[key] || 'CASH';
+}
+
+function isUuid(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+
 class Store {
   constructor() {
     this.listeners = [];
@@ -33,6 +55,7 @@ class Store {
     this.orders = this.lsLoad(LS.ORDERS, []);
     this.settings = this.lsLoad(LS.SETTINGS, INITIAL_SETTINGS);
     this.closings = this.lsLoad(LS.CLOSINGS, []);
+    this.outletIdMap = {}; // local outlet id -> backend outlet UUID
     this.cart = this.lsLoad(LS.CART, {
       orderType: 'TAKEOUT', pickupNotes: '', customerPhone: '',
       items: [], customerId: '', discountType: 'fixed', discountValue: 0, paymentMethod: 'cash',
@@ -106,11 +129,12 @@ class Store {
     if (!api.getToken() || !api.isOnline()) return;
 
     try {
-      const [products, categories, customers, orders] = await Promise.all([
+      const [products, categories, customers, orders, outlets] = await Promise.all([
         api.getProducts().catch(() => null),
         api.getCategories().catch(() => null),
         api.getCustomers().catch(() => null),
         api.getOrders().catch(() => null),
+        api.getOutlets().catch(() => null),
       ]);
 
       if (products && Array.isArray(products) && products.length > 0) {
@@ -140,6 +164,27 @@ class Store {
         }));
         this.lsSave(LS.CUSTOMERS, this.customers);
         await this.saveToDB('customers', this.customers);
+      }
+
+      // Sync outlets: map local outlet ids to backend UUIDs
+      if (outlets && Array.isArray(outlets) && outlets.length > 0) {
+        const remoteOutlets = outlets.map(o => ({
+          id: o.id, name: o.name, code: o.code || '', address: o.address || '', status: o.active ? 'ACTIVE' : 'INACTIVE',
+        }));
+        this.outlets = remoteOutlets;
+        this.lsSave(LS.OUTLETS, this.outlets);
+        await this.saveToDB('outlets', this.outlets);
+
+        // Build local-id -> backend-UUID mapping (for order creation)
+        const activeId = this.settings.activeOutletId || 'outlet-1';
+        if (!isUuid(activeId)) {
+          // Match by code, else fall back to first outlet
+          const match = remoteOutlets.find(o => o.code === activeId || o.id === activeId) || remoteOutlets[0];
+          if (match && isUuid(match.id)) this.outletIdMap[activeId] = match.id;
+          // Point active outlet at the backend outlet
+          if (match) this.settings.activeOutletId = match.id;
+          this.lsSave(LS.SETTINGS, this.settings);
+        }
       }
 
       if (orders && Array.isArray(orders)) {
@@ -339,32 +384,31 @@ class Store {
 
     // Helper to format order payload for API / offline sync queue
     const cartCalc = this.getCartCalculations();
-    const mapPayMethod = (m) => {
-      const u = String(m || 'CASH').toUpperCase();
-      if (u === 'QR') return 'QR_PAY';
-      return u;
+
+    const resolveOutletId = () => {
+      const activeId = this.settings.activeOutletId || 'outlet-1';
+      if (isUuid(activeId)) return activeId;
+      return this.outletIdMap[activeId] || undefined;
     };
-    
+
     const apiPayload = {
-      outletId: fullOrder.outletId,
+      outletId: resolveOutletId(),
       orderType: fullOrder.orderType,
       notes: fullOrder.pickupNotes || fullOrder.notes || '',
-      customerId: fullOrder.customerId || undefined,
+      customerId: isUuid(fullOrder.customerId) ? fullOrder.customerId : undefined,
       items: this.cart.items.map(ci => {
         const product = this.products.find(p => p.id === ci.productId);
         const modTotal = (ci.selectedModifiers || []).reduce((s, m) => s + (parseFloat(m.price) || 0), 0);
         return {
           productId: ci.productId,
-          name: product ? product.name : 'Menu Item',
           quantity: ci.qty,
           price: Math.round(((product ? product.price : 0) + modTotal) * 100) / 100,
-          modifiers: ci.selectedModifiers || [],
+          modifiers: (ci.selectedModifiers || []).map(m => ({ name: m.name, price: parseFloat(m.price) || 0 })),
           notes: ci.prepNotes || undefined,
         };
       }),
-      payments: fullOrder.payments || [
-        { method: mapPayMethod(fullOrder.paymentMethod), amount: fullOrder.total || cartCalc.grandTotal }
-      ],
+      payments: (fullOrder.payments || [{ method: fullOrder.paymentMethod, amount: fullOrder.total || cartCalc.grandTotal }])
+        .map(p => ({ method: normalizePaymentMethod(p.method), amount: p.amount, reference: p.reference })),
     };
 
     // Try API
@@ -414,12 +458,6 @@ class Store {
 
   setActiveOutlet(outletId) {
     this.settings.activeOutletId = outletId;
-    this.lsSave(LS.SETTINGS, this.settings);
-    this.notify();
-  }
-
-  setUserRole(role) {
-    this.settings.userRole = role;
     this.lsSave(LS.SETTINGS, this.settings);
     this.notify();
   }

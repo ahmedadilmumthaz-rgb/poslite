@@ -166,6 +166,29 @@ class ApiClient {
     });
   }
 
+  // ── Outlets ───────────────────────────────────────────
+  async getOutlets() {
+    return this.request('/outlets');
+  }
+
+  async createOutlet(data) {
+    return this.request('/outlets', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateOutlet(id, data) {
+    return this.request(`/outlets/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteOutlet(id) {
+    return this.request(`/outlets/${id}`, { method: 'DELETE' });
+  }
+
   // ── Orders ────────────────────────────────────────────
   async getOrders(filters = {}) {
     const params = new URLSearchParams();

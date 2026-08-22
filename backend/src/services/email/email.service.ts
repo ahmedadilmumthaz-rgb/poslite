@@ -74,31 +74,19 @@ export class EmailService {
     return this.systemProvider.send(message);
   }
 
-  // ── Send: Tenant Email (SMTP with Mailgun fallback) ──
+  // ── Send: Tenant Email (delivered via Mailgun) ──
 
   async sendTenantEmail(tenantId: string, message: EmailMessage): Promise<EmailSendResult> {
-    const provider = await this.getTenantProvider(tenantId);
-
-    if (provider) {
-      const result = await provider.send(message);
-      if (result.success) return result;
-
-      // Fallback to Mailgun
-      console.warn(`[Email] Tenant SMTP failed, falling back to Mailgun: ${result.error}`);
-    }
-
-    // Mailgun fallback for business emails
-    if (this.systemProvider) {
-      const fallbackResult = await this.systemProvider.send(message);
-      if (fallbackResult.success) {
-        console.log(`[Email] Mailgun fallback successful for tenant ${tenantId}`);
-      }
-      return fallbackResult;
-    }
-
-    console.warn(`[Email] No provider available for tenant ${tenantId}, logging only`);
-    console.log(`[Email→Console] Tenant: ${tenantId} | To: ${message.to.map(t => t.email).join(', ')} | Subject: ${message.subject}`);
-    return { success: true, messageId: 'console-only' };
+    // All email (system + tenant business) is delivered via Mailgun using the .env
+    // credentials. Force the system "from" (verified Mailgun domain) to guarantee
+    // deliverability, regardless of tenant SMTP configuration.
+    return this.sendSystemEmail({
+      ...message,
+      from: {
+        name: process.env.MAILGUN_FROM_NAME || 'BoliFlow',
+        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com',
+      },
+    });
   }
 
   // ── Convenience Methods ──

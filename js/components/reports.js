@@ -43,6 +43,13 @@ async function loadReportData() {
       ]);
       const [dailySales, topProducts, revenueByType, paymentBreakdown] = await Promise.race([apiCalls, timeout(5000)]);
 
+      // Guard: if API has no orders but local store does (unsynced), prefer local
+      const hasLocalOrders = (store.orders || []).length > 0;
+      const apiHasOrders = (dailySales?.orderCount || 0) > 0 || (topProducts || []).length > 0;
+      if (!apiHasOrders && hasLocalOrders) {
+        throw new Error('API returned no orders; using local data');
+      }
+
       return {
         symbol,
         summary: {

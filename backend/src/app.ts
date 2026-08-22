@@ -1,6 +1,7 @@
 // BoliFlow API — Main Application Entry Point
 
 import Fastify from 'fastify';
+import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import multipart from '@fastify/multipart';
@@ -24,6 +25,7 @@ import { uploadRoutes } from './modules/uploads/routes';
 import { tenantRoutes } from './modules/tenants/routes';
 import { userRoutes } from './modules/users/routes';
 import { accessRequestRoutes, accessRequestAdminRoutes } from './modules/access-requests/routes';
+import { outletRoutes } from './modules/outlets/routes';
 import { emailService } from './services/email';
 import { ensureBucket } from './services/minio';
 import { startScheduler } from './services/scheduler';
@@ -44,6 +46,12 @@ const fastify = Fastify({
 
 // Register plugins
 async function bootstrap() {
+  // Security headers
+  await fastify.register(helmet, {
+    contentSecurityPolicy: false, // disabled — Tailwind CDN + inline styles need it
+    crossOriginEmbedderPolicy: false,
+  });
+
   // CORS
   await fastify.register(cors, {
     origin: env.NODE_ENV === 'development' ? true : [env.FRONTEND_URL],
@@ -148,6 +156,7 @@ async function bootstrap() {
   await fastify.register(userRoutes, { prefix: '/api/users' });
   await fastify.register(accessRequestRoutes, { prefix: '/api/access-requests' });
   await fastify.register(accessRequestAdminRoutes, { prefix: '/api/admin/access-requests' });
+  await fastify.register(outletRoutes, { prefix: '/api/outlets' });
 
   // Ensure MinIO bucket exists
   await ensureBucket();
