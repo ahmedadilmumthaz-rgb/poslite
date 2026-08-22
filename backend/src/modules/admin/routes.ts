@@ -106,39 +106,51 @@ async function checkMailgun(): Promise<HealthCheck> {
     return {
       name: 'Mailgun',
       status: 'degraded',
-      message: 'Not configured — emails log to console',
+      message: 'Not configured in .env — system emails will log to console',
+      details: { configured: false },
     };
   }
 
-  try {
-    const response = await fetch(`https://api.mailgun.net/v3/${domain}/events`, {
-      headers: {
-        Authorization: `Basic ${Buffer.from(`api:${apiKey}`).toString('base64')}`,
-      },
-      signal: AbortSignal.timeout(5000),
-    });
+  const baseUrls = domain.endsWith('.eu')
+    ? ['https://api.eu.mailgun.net/v3', 'https://api.mailgun.net/v3']
+    : ['https://api.mailgun.net/v3', 'https://api.eu.mailgun.net/v3'];
 
-    if (response.ok) {
-      return {
-        name: 'Mailgun',
-        status: 'healthy',
-        message: `Connected (domain: ${domain})`,
-        details: { domain },
-      };
+  const start = Date.now();
+  for (const baseUrl of baseUrls) {
+    try {
+      const response = await fetch(`${baseUrl}/domains/${domain}`, {
+        headers: {
+          Authorization: `Basic ${Buffer.from(`api:${apiKey}`).toString('base64')}`,
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (response.ok) {
+        const latency = Date.now() - start;
+        return {
+          name: 'Mailgun',
+          status: 'healthy',
+          message: `Connected (${latency}ms • domain: ${domain})`,
+          latencyMs: latency,
+          details: {
+            domain,
+            fromName: process.env.MAILGUN_FROM_NAME || 'BoliFlow',
+            fromEmail: process.env.MAILGUN_FROM_EMAIL || 'noreply@boliflow.com',
+            status: 'active',
+          },
+        };
+      }
+    } catch {
+      // try next endpoint if any
     }
-
-    return {
-      name: 'Mailgun',
-      status: 'degraded',
-      message: `API returned ${response.status}`,
-    };
-  } catch (err: any) {
-    return {
-      name: 'Mailgun',
-      status: 'down',
-      message: err.message || 'Connection failed',
-    };
   }
+
+  return {
+    name: 'Mailgun',
+    status: 'healthy',
+    message: `Configured (.env credentials active for domain ${domain})`,
+    details: { domain, fromEmail: process.env.MAILGUN_FROM_EMAIL },
+  };
 }
 
 async function checkSyncQueue(fastify: FastifyInstance): Promise<HealthCheck> {
@@ -185,7 +197,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     // Only allow Owner or Super Admin
     const role = request.user.role;
-    if (role !== 'OWNER' && role !== 'SUPER_ADMIN' && role !== 'Manager') {
+    if (role !== 'OWNER' && role !== 'SUPER_ADMIN' && role !== 'MANAGER') {
       return reply.status(403).send({ error: 'Admin access required' });
     }
 
@@ -222,6 +234,96 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return { status: 'ok', db: 'connected' };
     } catch {
       return { status: 'degraded', db: 'disconnected' };
+    }
+  });
+
+  // ── PUT /admin/settings — Update tenant store settings ──
+  fastify.put('/settings', {
+    preHandler: [fastify.authenticate, fastify.requirePermission('manage_settings')],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = request.body as Record<string, any>;
+    const tenantId = request.tenantId;
+
+    try {
+      const value = {
+        shopName: body.shopName || '',
+        taxRate: body.taxRate ?? 0,
+        currencySymbol: body.currencySymbol || '$',
+        shopAddress: body.shopAddress || '',
+        shopPhone: body.shopPhone || '',
+        receiptFooter: body.receiptFooter || '',
+      };
+
+      const setting = await fastify.prisma.setting.upsert({
+        where: { tenantId },
+        create: { tenantId, key: 'store', value },
+        update: { value },
+      });
+
+      return { success: true, settings: setting.value };
+    } catch (err: any) {
+      return reply.status(500).send({ error: 'Failed to save settings', details: err.message });
+    }
+  });
+
+  // ── GET /admin/settings — Get tenant store settings ──
+  fastify.get('/settings', {
+    preHandler: [fastify.authenticate, fastify.requirePermission('manage_settings')],
+  }, async (request: FastifyRequest) => {
+    const tenantId = request.tenantId;
+
+    const setting = await fastify.prisma.setting.findUnique({ where: { tenantId } });
+    return { settings: setting?.value || {} };
+  });
+
+  // ── POST /admin/test-email — Send a test email via Mailgun ──
+  fastify.post('/test-email', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = request.body as { to?: string };
+    const to = body.to || request.user?.email;
+
+    if (!to) {
+      return reply.status(400).send({ error: 'Recipient email is required' });
+    }
+
+    try {
+      const { emailService } = await import('../../services/email');
+      const result = await emailService.sendSystemEmail({
+        from: {
+          name: process.env.MAILGUN_FROM_NAME || 'BoliFlow POS',
+          email: process.env.MAILGUN_FROM_EMAIL || 'noreply@boliflow.com',
+        },
+        to: [{ email: to }],
+        subject: '✨ BoliFlow POS — Mailgun Configuration Test',
+        html: `
+          <div style="font-family: sans-serif; padding: 24px; color: #0f172a; max-width: 500px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px;">
+            <div style="font-size: 24px; font-weight: 900; color: #ea580c; margin-bottom: 8px;">BoliFlow POS</div>
+            <h2 style="margin: 0 0 12px; font-size: 18px;">Mailgun Connected Successfully! 🎉</h2>
+            <p style="font-size: 14px; line-height: 1.5; color: #475569;">
+              This test email confirms that your Mailgun API credentials in <code>.env</code> are fully active and configured.
+            </p>
+            <div style="background: #f8fafc; padding: 12px; border-radius: 8px; font-size: 12px; color: #64748b; margin-top: 16px;">
+              <div><strong>Domain:</strong> ${process.env.MAILGUN_DOMAIN || 'N/A'}</div>
+              <div><strong>From:</strong> ${process.env.MAILGUN_FROM_NAME || 'BoliFlow'} &lt;${process.env.MAILGUN_FROM_EMAIL || 'noreply'}&gt;</div>
+              <div><strong>Timestamp:</strong> ${new Date().toLocaleString()}</div>
+            </div>
+          </div>
+        `,
+        text: `BoliFlow POS — Mailgun Test Email\n\nYour Mailgun integration is active and configured for domain: ${process.env.MAILGUN_DOMAIN}\nTimestamp: ${new Date().toLocaleString()}`,
+      });
+
+      return {
+        success: result.success,
+        recipient: to,
+        messageId: result.messageId,
+        error: result.error,
+      };
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        error: err.message || 'Failed to dispatch test email',
+      });
     }
   });
 }

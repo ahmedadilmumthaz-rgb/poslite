@@ -3,6 +3,7 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
+import multipart from '@fastify/multipart';
 import { loadEnv } from './config/env';
 import { prismaPlugin } from './plugins/prisma';
 import { authPlugin } from './plugins/auth';
@@ -19,7 +20,13 @@ import { reportRoutes } from './modules/reports/routes';
 import { onboardingRoutes } from './modules/onboarding/routes';
 import { emailSettingsRoutes } from './modules/email-settings/routes';
 import { adminRoutes } from './modules/admin/routes';
+import { uploadRoutes } from './modules/uploads/routes';
+import { tenantRoutes } from './modules/tenants/routes';
+import { userRoutes } from './modules/users/routes';
+import { accessRequestRoutes, accessRequestAdminRoutes } from './modules/access-requests/routes';
 import { emailService } from './services/email';
+import { ensureBucket } from './services/minio';
+import { startScheduler } from './services/scheduler';
 
 // Load environment variables
 const env = loadEnv();
@@ -53,10 +60,55 @@ async function bootstrap() {
     },
   });
 
+  // Multipart file uploads
+  await fastify.register(multipart, {
+    limits: {
+      fileSize: 5 * 1024 * 1024, // 5MB
+      files: 1,
+    },
+  });
+
   // Core plugins
   await fastify.register(prismaPlugin);
   await fastify.register(authPlugin);
   await fastify.register(permissionsPlugin);
+
+  // Auto-provision Super Admin from .env if configured
+  if (env.SUPER_ADMIN_EMAIL && env.SUPER_ADMIN_PASSWORD) {
+    try {
+      const bcrypt = await import('bcryptjs');
+      const platformTenant = await fastify.prisma.tenant.upsert({
+        where: { slug: 'platform' },
+        update: {},
+        create: {
+          name: 'BoliFlow Platform',
+          slug: 'platform',
+          plan: 'ENTERPRISE',
+          status: 'ACTIVE',
+        },
+      });
+
+      const hashedPassword = await bcrypt.default.hash(env.SUPER_ADMIN_PASSWORD, 12);
+      await fastify.prisma.user.upsert({
+        where: { email: env.SUPER_ADMIN_EMAIL },
+        update: {
+          password: hashedPassword,
+          role: 'SUPER_ADMIN',
+          name: env.SUPER_ADMIN_NAME,
+        },
+        create: {
+          tenantId: platformTenant.id,
+          name: env.SUPER_ADMIN_NAME,
+          email: env.SUPER_ADMIN_EMAIL,
+          password: hashedPassword,
+          role: 'SUPER_ADMIN',
+        },
+      });
+      fastify.log.info(`👑 SaaS Super Admin provisioned from .env: ${env.SUPER_ADMIN_EMAIL}`);
+    } catch (err: any) {
+      fastify.log.warn(`[Auth] Super admin provisioning note: ${err.message}`);
+    }
+  }
 
   // Email service
   emailService.setFastify(fastify);
@@ -90,12 +142,21 @@ async function bootstrap() {
   await fastify.register(reportRoutes, { prefix: '/api/reports' });
   await fastify.register(onboardingRoutes, { prefix: '/api/onboarding' });
   await fastify.register(emailSettingsRoutes, { prefix: '/api/email-settings' });
-  await fastify.register(adminRoutes, { prefix: '/admin' });
+  await fastify.register(adminRoutes, { prefix: '/api/admin' });
+  await fastify.register(uploadRoutes, { prefix: '/api/uploads' });
+  await fastify.register(tenantRoutes, { prefix: '/api/tenants' });
+  await fastify.register(userRoutes, { prefix: '/api/users' });
+  await fastify.register(accessRequestRoutes, { prefix: '/api/access-requests' });
+  await fastify.register(accessRequestAdminRoutes, { prefix: '/api/admin/access-requests' });
+
+  // Ensure MinIO bucket exists
+  await ensureBucket();
 
   // Start server
   try {
     await fastify.listen({ port: env.PORT, host: env.HOST });
     fastify.log.info(`🚀 BoliFlow API running on http://${env.HOST}:${env.PORT}`);
+    startScheduler(fastify.prisma);
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);

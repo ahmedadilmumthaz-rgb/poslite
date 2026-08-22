@@ -1,14 +1,15 @@
 # BoliFlow POS — Docker Compose
-# Production-ready multi-service deployment
+# Production-ready multi-service deployment for BoliFlow SaaS POS
 #
 # Usage:
-#   Development:  docker compose --profile dev up -d
-#   Production:   docker compose --profile prod up -d
-#   Backup:       docker compose run backup
+#   Development:   docker compose up -d --build
+#   Production:    docker compose -f docker-compose.yml up -d --build
+#   View Logs:     docker compose logs -f api
+#   Backup:        docker compose run backup
 
 services:
 
-  # ── PostgreSQL ──────────────────────────────────────
+  # ── PostgreSQL Database ──────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     container_name: boliflow-postgres
@@ -16,7 +17,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-boliflow}
       POSTGRES_USER: ${POSTGRES_USER:-boliflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-boliflow_secure_pwd_2026}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -29,7 +30,7 @@ services:
     networks:
       - boliflow
 
-  # ── Redis ───────────────────────────────────────────
+  # ── Redis Cache & In-Memory Store ───────────────────────────
   redis:
     image: redis:7-alpine
     container_name: boliflow-redis
@@ -47,7 +48,7 @@ services:
     networks:
       - boliflow
 
-  # ── MinIO (S3-compatible object storage) ────────────
+  # ── MinIO (S3 Object Storage) ──────────────────────────────
   minio:
     image: minio/minio:latest
     container_name: boliflow-minio
@@ -55,7 +56,7 @@ services:
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_secret_2026}
     volumes:
       - minio_data:/data
     ports:
@@ -69,62 +70,64 @@ services:
     networks:
       - boliflow
 
-  # ── BoliFlow API ────────────────────────────────────
+  # ── BoliFlow Node.js/Fastify Backend API ────────────────────
   api:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: boliflow-api
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-boliflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-boliflow}?schema=public
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-8080}
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-boliflow}:${POSTGRES_PASSWORD:-boliflow_secure_pwd_2026}@postgres:5432/${POSTGRES_DB:-boliflow}?schema=public
       REDIS_URL: redis://redis:6379
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set REFRESH_TOKEN_SECRET in .env}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin_secret_2026}
+      MINIO_BUCKET: ${MINIO_BUCKET:-boliflow}
+      JWT_SECRET: ${JWT_SECRET:-boliflow_super_secret_jwt_key_32bytes_min}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:-boliflow_super_secret_refresh_token_32bytes}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
     ports:
-      - "${API_PORT:-3000}:3000"
+      - "${PORT:-8080}:${PORT:-8080}"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
-      interval: 30s
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:${PORT:-8080}/api/health"]
+      interval: 15s
       timeout: 5s
       retries: 3
       start_period: 15s
     networks:
       - boliflow
 
-  # ── BoliFlow Frontend ───────────────────────────────
+  # ── BoliFlow Static Web Frontend ────────────────────────────
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
     container_name: boliflow-frontend
     restart: unless-stopped
-    expose:
-      - "80"
+    ports:
+      - "${FRONTEND_PORT:-8000}:80"
     depends_on:
       - api
     networks:
       - boliflow
 
-  # ── Caddy (HTTPS Reverse Proxy) ─────────────────────
+  # ── Caddy HTTPS Reverse Proxy ───────────────────────────────
   caddy:
     image: caddy:2-alpine
     container_name: boliflow-caddy
     restart: unless-stopped
     environment:
-      CADDY_DOMAIN: ${CADDY_DOMAIN:-l.boliflow.com}
+      CADDY_DOMAIN: ${CADDY_DOMAIN:-localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -132,26 +135,13 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      - "443:443/udp"
     depends_on:
       - frontend
       - api
     networks:
       - boliflow
 
-  # ── Uptime Kuma (Monitoring) ────────────────────────
-  uptime-kuma:
-    image: louislam/uptime-kuma:latest
-    container_name: boliflow-monitor
-    restart: unless-stopped
-    volumes:
-      - uptime_kuma_data:/app/data
-    ports:
-      - "${MONITOR_PORT:-3001}:3001"
-    networks:
-      - boliflow
-
-  # ── Database Backup (runs nightly via cron) ─────────
+  # ── Automated Postgres Database Backup ──────────────────────
   backup:
     image: prodrigestivill/postgres-backup-local:16
     container_name: boliflow-backup
@@ -160,7 +150,7 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_DB: ${POSTGRES_DB:-boliflow}
       POSTGRES_USER: ${POSTGRES_USER:-boliflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-boliflow_secure_pwd_2026}
       SCHEDULE: "@daily"
       BACKUP_KEEP_DAYS: 14
       BACKUP_KEEP_WEEKS: 4
@@ -182,8 +172,6 @@ volumes:
   redis_data:
     driver: local
   minio_data:
-    driver: local
-  uptime_kuma_data:
     driver: local
   backup_data:
     driver: local

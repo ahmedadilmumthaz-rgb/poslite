@@ -4,7 +4,7 @@
 import { auth } from './auth.js';
 
 const ROLE_PERMISSIONS = {
-  'Super Admin': [
+  'SUPER_ADMIN': [
     'manage_tenants',
     'manage_settings',
     'manage_products',
@@ -17,7 +17,8 @@ const ROLE_PERMISSIONS = {
     'split_payments',
     'daily_closing'
   ],
-  'Manager': [
+  'OWNER': [
+    'manage_settings',
     'manage_products',
     'manage_categories',
     'manage_orders',
@@ -28,11 +29,27 @@ const ROLE_PERMISSIONS = {
     'split_payments',
     'daily_closing'
   ],
-  'Cashier': [
+  'MANAGER': [
+    'manage_settings',
+    'manage_users',
+    'manage_products',
+    'manage_categories',
+    'manage_orders',
+    'manage_shifts',
+    'view_reports',
+    'process_refunds',
+    'hold_orders',
+    'split_payments',
+    'daily_closing'
+  ],
+  'CASHIER': [
     'manage_orders',
     'hold_orders',
     'split_payments'
-  ]
+  ],
+  'KITCHEN': [
+    'manage_orders'
+  ],
 };
 
 class PermissionsManager {

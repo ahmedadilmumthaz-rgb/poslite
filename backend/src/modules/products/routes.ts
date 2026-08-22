@@ -10,8 +10,9 @@ const createProductSchema = z.object({
   sku: z.string().optional(),
   price: z.number().positive(),
   unit: z.string().default('1 pc'),
-  image: z.string().url().optional(),
+  image: z.string().optional(),
   isSignature: z.boolean().default(false),
+  modifierGroupIds: z.array(z.string()).optional(),
 });
 
 const updateProductSchema = createProductSchema.partial();

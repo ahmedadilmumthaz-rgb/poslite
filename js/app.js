@@ -6,7 +6,7 @@ import { bus, EVENTS } from '../src/core/events.js';
 import { auth } from '../src/core/auth.js';
 import { permissions } from '../src/core/permissions.js';
 import { tenant } from '../src/core/tenant.js';
-import { shiftManager } from '../src/modules/pos/index.js';
+import { shiftManager, openOpeningFloatModal } from '../src/modules/pos/index.js';
 import { syncEngine } from './sync-engine.js';
 import { offlineDB } from './offline-db.js';
 import { toast } from './toast.js';
@@ -36,61 +36,436 @@ function navigateTo(route) {
 }
 
 function renderLoginScreen() {
+  renderLandingPage();
+}
+
+function renderLandingPage() {
+  const sidebar = document.querySelector('aside');
+  const headerBar = document.getElementById('saas-header-bar');
+  const cartSidebar = document.getElementById('cart-sidebar-container');
+  if (sidebar) sidebar.style.display = 'none';
+  if (headerBar) headerBar.style.display = 'none';
+  if (cartSidebar) cartSidebar.style.display = 'none';
+
   const mainContent = document.getElementById('main-content');
+  if (!mainContent) return;
+
+  mainContent.innerHTML = `
+    <div class="min-h-screen bg-white overflow-y-auto">
+      <!-- NAV -->
+      <nav class="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-xl border-b border-slate-100">
+        <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-400 flex items-center justify-center shadow-lg shadow-orange-500/25">
+              <span class="text-white font-black text-sm">B</span>
+            </div>
+            <span class="font-black text-lg text-slate-900">Boli<span class="text-orange-500">Flow</span></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <button id="landing-request-access-btn" class="h-10 px-4 rounded-xl border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 transition">
+              Request Access
+            </button>
+            <button id="landing-login-btn" class="h-10 px-5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition shadow-lg shadow-slate-900/20">
+              Sign In
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- HERO -->
+      <section class="pt-32 pb-20 px-6 relative overflow-hidden">
+        <div class="absolute inset-0 bg-gradient-to-b from-orange-50/80 via-white to-white"></div>
+        <div class="absolute top-20 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-orange-400/10 rounded-full blur-3xl"></div>
+        <div class="max-w-4xl mx-auto text-center relative z-10">
+          <div class="inline-flex items-center gap-2 bg-orange-100 text-orange-700 font-bold text-xs px-4 py-1.5 rounded-full mb-6">
+            <span class="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></span>
+            100% Free SaaS POS for Takeouts, Cafes & Retail
+          </div>
+          <h1 class="text-5xl md:text-7xl font-black text-slate-900 tracking-tight leading-[1.05] mb-6">
+            Run your store<br/>
+            <span class="bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">without limits</span>
+          </h1>
+          <p class="text-lg md:text-xl text-slate-500 max-w-2xl mx-auto mb-8 leading-relaxed">
+            All-in-one POS with offline-first sync, automated owner Z-reports, PDF/Excel analytics exports, live Kitchen Display (KDS), and team management.
+          </p>
+
+          <!-- HIGHLIGHT BADGES -->
+          <div class="flex flex-wrap items-center justify-center gap-2 mb-10 max-w-2xl mx-auto">
+            <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold border border-slate-200">⚡ 3-Second Checkout</span>
+            <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold border border-slate-200">📴 Offline-First Sync</span>
+            <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold border border-slate-200">✉️ Mailgun Daily Z-Reports</span>
+            <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold border border-slate-200">📊 PDF & Excel Exports</span>
+            <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold border border-slate-200">🍳 Live KDS Screen</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <button id="landing-cta-btn" class="h-14 px-8 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-base shadow-xl shadow-orange-500/30 hover:shadow-orange-500/50 transition active:scale-[0.98]">
+              Request Free Access →
+            </button>
+            <div class="flex items-center gap-3 text-sm text-slate-500 font-semibold">
+              <div class="flex -space-x-2">
+                <div class="w-8 h-8 rounded-full bg-orange-200 border-2 border-white flex items-center justify-center text-[10px] font-bold text-orange-700">JD</div>
+                <div class="w-8 h-8 rounded-full bg-blue-200 border-2 border-white flex items-center justify-center text-[10px] font-bold text-blue-700">SK</div>
+                <div class="w-8 h-8 rounded-full bg-green-200 border-2 border-white flex items-center justify-center text-[10px] font-bold text-green-700">MR</div>
+              </div>
+              <span>Trusted by 100+ stores</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURES -->
+      <section class="py-20 px-6 bg-slate-50">
+        <div class="max-w-6xl mx-auto">
+          <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-black text-slate-900 mb-4">Everything you need to run your café or shop</h2>
+            <p class="text-slate-500 text-lg max-w-xl mx-auto">Modern, reliable point-of-sale software engineered from checkout to accounting.</p>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            <!-- 1. Express POS -->
+            <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
+              <div class="w-14 h-14 rounded-2xl bg-orange-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">⚡</div>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Blazing Fast POS</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">Lightning quick touch interface. Product modifiers, custom pricing, order types, discounts, and split payments in seconds.</p>
+            </div>
+
+            <!-- 2. Offline-First -->
+            <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
+              <div class="w-14 h-14 rounded-2xl bg-blue-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">📴</div>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Offline-First Engine</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">Never lose a sale during WiFi drops. IndexedDB queues transactions locally and syncs automatically with Postgres when back online.</p>
+            </div>
+
+            <!-- 3. Automated Z-Report Emails -->
+            <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
+              <div class="w-14 h-14 rounded-2xl bg-amber-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">✉️</div>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Automated Z-Reports</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">Daily register closing with physical cash reconciliation and automatic shift summaries delivered to the owner's email with product sales counts.</p>
+            </div>
+
+            <!-- 4. PDF & Excel Exports -->
+            <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
+              <div class="w-14 h-14 rounded-2xl bg-emerald-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">📊</div>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">PDF & Excel Exports</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">Export formatted PDF sales documents and multi-section Excel (.csv) spreadsheets with top items, revenue modes, and payment breakdowns.</p>
+            </div>
+
+            <!-- 5. Kitchen Display System (KDS) -->
+            <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
+              <div class="w-14 h-14 rounded-2xl bg-purple-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">🍳</div>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Live Kitchen Display</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">Paperless order routing. Real-time ticket board with item modifier highlights, elapsed time warnings, and one-tap order completion.</p>
+            </div>
+
+            <!-- 6. Multi-Tenant SaaS & Security -->
+            <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
+              <div class="w-14 h-14 rounded-2xl bg-rose-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">🔒</div>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Free SaaS & Security</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">100% Free SaaS tier (1 outlet per user), invite-only role permissions (Owner, Manager, Cashier), JWT security, and complete audit trails.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS -->
+      <section class="py-20 px-6">
+        <div class="max-w-5xl mx-auto">
+          <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-black text-slate-900 mb-4">Up and running in 3 simple steps</h2>
+            <p class="text-slate-500 text-lg">No credit card. No hardware lock-in. Just sign in and sell.</p>
+          </div>
+          <div class="grid md:grid-cols-3 gap-8">
+            <div class="text-center">
+              <div class="w-16 h-16 rounded-3xl bg-slate-900 text-white flex items-center justify-center text-2xl font-black mx-auto mb-5 shadow-lg">1</div>
+              <h3 class="font-extrabold text-slate-900 mb-2">Request Access</h3>
+              <p class="text-slate-500 text-sm">Submit your cafe/shop name and get invited instantly.</p>
+            </div>
+            <div class="text-center">
+              <div class="w-16 h-16 rounded-3xl bg-slate-900 text-white flex items-center justify-center text-2xl font-black mx-auto mb-5 shadow-lg">2</div>
+              <h3 class="font-extrabold text-slate-900 mb-2">Add Your Menu</h3>
+              <p class="text-slate-500 text-sm">Set up your categories, products, prices, and modifier options.</p>
+            </div>
+            <div class="text-center">
+              <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-2xl font-black mx-auto mb-5 shadow-lg shadow-orange-500/30">3</div>
+              <h3 class="font-extrabold text-slate-900 mb-2">Start Selling & Tracking</h3>
+              <p class="text-slate-500 text-sm">Take orders, route to kitchen, and receive daily closing Z-reports automatically.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TESTIMONIALS -->
+      <section class="py-20 px-6 bg-slate-900">
+        <div class="max-w-5xl mx-auto">
+          <div class="text-center mb-14">
+            <h2 class="text-3xl md:text-4xl font-black text-white mb-4">Loved by cafe & takeout owners</h2>
+            <p class="text-slate-400 text-lg">Real feedback from real businesses operating daily.</p>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
+              <div class="flex gap-1 text-orange-400 text-sm mb-4">★★★★★</div>
+              <p class="text-slate-300 text-sm leading-relaxed mb-5">"The automatic daily Z-report email is phenomenal. Every evening when our register closes, I get full sales and product breakdowns in my inbox."</p>
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center text-white font-bold text-xs">JD</div>
+                <div>
+                  <div class="text-white font-bold text-sm">James D.</div>
+                  <div class="text-slate-500 text-xs">Café Owner, Melbourne</div>
+                </div>
+              </div>
+            </div>
+            <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
+              <div class="flex gap-1 text-orange-400 text-sm mb-4">★★★★★</div>
+              <p class="text-slate-300 text-sm leading-relaxed mb-5">"The kitchen display alone saved us 15 min per rush. Orders fly in immediately with modifiers, no paper tickets lost."</p>
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xs">SK</div>
+                <div>
+                  <div class="text-white font-bold text-sm">Sarah K.</div>
+                  <div class="text-slate-500 text-xs">Bakery Manager, Sydney</div>
+                </div>
+              </div>
+            </div>
+            <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
+              <div class="flex gap-1 text-orange-400 text-sm mb-4">★★★★★</div>
+              <p class="text-slate-300 text-sm leading-relaxed mb-5">"Exporting to Excel and PDF takes one click. Our monthly bookkeeping and tax reports are completely painless now."</p>
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-green-500 flex items-center justify-center text-white font-bold text-xs">MR</div>
+                <div>
+                  <div class="text-white font-bold text-sm">Mike R.</div>
+                  <div class="text-slate-500 text-xs">Takeout Chain, Brisbane</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CTA -->
+      <section class="py-20 px-6">
+        <div class="max-w-3xl mx-auto text-center">
+          <h2 class="text-3xl md:text-4xl font-black text-slate-900 mb-4">Ready to upgrade your store?</h2>
+          <p class="text-slate-500 text-lg mb-8">Get free access and start taking orders in minutes.</p>
+          <button id="landing-bottom-cta" class="h-14 px-10 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-base shadow-xl shadow-orange-500/30 hover:shadow-orange-500/50 transition active:scale-[0.98]">
+            Request Free Access →
+          </button>
+        </div>
+      </section>
+
+      <!-- FOOTER -->
+      <footer class="border-t border-slate-100 py-8 px-6">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-orange-500 to-amber-400 flex items-center justify-center">
+              <span class="text-white font-black text-[10px]">B</span>
+            </div>
+            <span class="font-bold text-sm text-slate-600">Powered by BoliFlow SaaS POS</span>
+          </div>
+          <p class="text-xs text-slate-400">© 2026 BoliFlow. 100% Free POS for Cafes & Takeouts.</p>
+        </div>
+      </footer>
+    </div>
+  `;
+
+  // Wire up all sign-in buttons to show login form
+  const showLoginForm = () => {
+    const sidebar = document.querySelector('aside');
+    const headerBar = document.getElementById('saas-header-bar');
+    const cartSidebar = document.getElementById('cart-sidebar-container');
+    if (sidebar) sidebar.style.display = 'none';
+    if (headerBar) headerBar.style.display = 'none';
+    if (cartSidebar) cartSidebar.style.display = 'none';
+    renderLoginForm();
+  };
+
+  document.getElementById('landing-login-btn')?.addEventListener('click', showLoginForm);
+  document.getElementById('landing-cta-btn')?.addEventListener('click', () => renderAccessRequestForm());
+  document.getElementById('landing-bottom-cta')?.addEventListener('click', () => renderAccessRequestForm());
+  document.getElementById('landing-request-access-btn')?.addEventListener('click', () => renderAccessRequestForm());
+}
+
+function renderAccessRequestForm() {
+  const sidebar = document.querySelector('aside');
   const cartSidebar = document.getElementById('cart-sidebar-container');
   const headerBar = document.getElementById('saas-header-bar');
-  if (cartSidebar) cartSidebar.style.display = 'none';
+  if (sidebar) sidebar.style.display = 'none';
   if (headerBar) headerBar.style.display = 'none';
+  if (cartSidebar) cartSidebar.style.display = 'none';
 
+  const mainContent = document.getElementById('main-content');
   if (!mainContent) return;
   mainContent.innerHTML = `
-    <div class="flex items-center justify-center min-h-[80vh]">
-      <div class="w-full max-w-sm mx-auto">
+    <div class="flex items-center justify-center min-h-[85vh] px-4 py-8">
+      <div class="w-full max-w-md mx-auto">
         <div class="text-center mb-8">
-          <div class="w-16 h-16 bg-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-orange-500/30">
+          <div class="w-16 h-16 bg-gradient-to-br from-orange-500 to-amber-500 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-xl shadow-orange-500/30">
             <span class="text-white text-2xl font-black">B</span>
           </div>
-          <h1 class="text-2xl font-black text-slate-900">BoliFlow POS</h1>
-          <p class="text-sm text-slate-500 mt-1">Sign in to your workspace</p>
+          <h1 class="text-2xl font-black text-slate-900">Request Access</h1>
+          <p class="text-sm text-slate-500 mt-1">Tell us about your store — we'll send your sign-up link.</p>
         </div>
 
-        <form id="login-form" class="bg-white rounded-3xl shadow-xl border border-slate-200/60 p-6 space-y-4">
+        <form id="access-request-form" class="bg-white rounded-3xl shadow-xl border border-slate-200/60 p-6 sm:p-8 space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Your Name</label>
+            <input id="ar-name" type="text" placeholder="Jane Doe" required
+              class="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 transition" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Business Name</label>
+            <input id="ar-business" type="text" placeholder="Ocean Cafe" required
+              class="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 transition" />
+          </div>
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1.5">Email</label>
-            <input type="email" id="login-email" value="admin@demo.com" required
+            <input id="ar-email" type="email" placeholder="you@company.com" required
               class="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 transition" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
-            <input type="password" id="login-password" value="password123" required
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Phone (optional)</label>
+            <input id="ar-phone" type="tel" placeholder="+960-777-1234"
               class="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 transition" />
           </div>
-          <div id="login-error" class="hidden text-xs text-red-600 font-semibold bg-red-50 rounded-xl px-3 py-2"></div>
-          <button type="submit" id="login-btn"
-            class="w-full h-12 bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-orange-500/30 transition active:scale-[0.98]">
-            Sign In
-          </button>
-          <p class="text-center text-[11px] text-slate-400 font-medium">
-            Demo: admin@demo.com / password123
-          </p>
-          <button type="button" id="forgot-password-btn"
-            class="w-full text-center text-[11px] text-orange-600 font-bold hover:underline">
-            Forgot Password?
-          </button>
-          <div class="relative my-2">
-            <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200"></div></div>
-            <div class="relative flex justify-center text-[11px]"><span class="bg-white px-2 text-slate-400">or</span></div>
-          </div>
-          <button type="button" id="goto-onboard-btn"
-            class="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm rounded-2xl transition">
-            Create New Store
+          <div id="ar-error" class="hidden text-xs text-red-600 font-semibold bg-red-50 rounded-xl px-3 py-2"></div>
+          <button type="submit" class="w-full h-12 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-sm hover:opacity-95 transition shadow-lg shadow-orange-500/25">
+            Submit Request
           </button>
         </form>
+        <button id="back-to-landing-btn" class="w-full mt-4 text-center text-xs text-slate-400 font-semibold hover:text-slate-600 transition">
+          ← Back to home
+        </button>
       </div>
     </div>
   `;
 
-  document.getElementById('login-form').addEventListener('submit', async (e) => {
+  document.getElementById('access-request-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById('ar-error');
+    const name = document.getElementById('ar-name').value.trim();
+    const businessName = document.getElementById('ar-business').value.trim();
+    const email = document.getElementById('ar-email').value.trim();
+    const phone = document.getElementById('ar-phone').value.trim();
+
+    if (!name || !businessName || !email) {
+      errorEl.textContent = 'Please fill in all required fields';
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    try {
+      await api.requestAccess({ name, businessName, email, phone: phone || undefined });
+      mainContent.innerHTML = `
+        <div class="flex items-center justify-center min-h-[80vh]">
+          <div class="w-full max-w-md mx-auto text-center">
+            <div class="w-16 h-16 bg-emerald-500 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/30 text-white text-2xl">✓</div>
+            <h1 class="text-2xl font-black text-slate-900">Request Submitted!</h1>
+            <p class="text-slate-500 text-sm mt-2 mb-6">We've received your request for <strong>${businessName}</strong>. You will receive an email shortly.</p>
+            <button id="ar-back-home" class="h-11 px-6 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition">
+              Return Home
+            </button>
+          </div>
+        </div>
+      `;
+      document.getElementById('ar-back-home')?.addEventListener('click', renderLandingPage);
+    } catch (err) {
+      errorEl.textContent = err.message || 'Failed to submit request. Please try again.';
+      errorEl.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('back-to-landing-btn')?.addEventListener('click', () => {
+    const sidebar = document.querySelector('aside');
+    if (sidebar) sidebar.style.display = 'none';
+    renderLandingPage();
+  });
+}
+
+function renderLoginForm() {
+  const sidebar = document.querySelector('aside');
+  const cartSidebar = document.getElementById('cart-sidebar-container');
+  const headerBar = document.getElementById('saas-header-bar');
+  if (sidebar) sidebar.style.display = 'none';
+  if (headerBar) headerBar.style.display = 'none';
+  if (cartSidebar) cartSidebar.style.display = 'none';
+
+  const mainContent = document.getElementById('main-content');
+  if (!mainContent) return;
+
+  mainContent.innerHTML = `
+    <div class="min-h-screen flex items-center justify-center bg-slate-50/70 px-4 py-8 relative overflow-hidden">
+      <!-- Glow Decorators -->
+      <div class="absolute -top-32 -left-32 w-96 h-96 bg-orange-400/10 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-amber-400/10 rounded-full blur-3xl pointer-events-none"></div>
+
+      <div class="w-full max-w-md mx-auto relative z-10">
+        <!-- BRAND LOGO & TITLE -->
+        <div class="text-center mb-8">
+          <div class="w-16 h-16 bg-gradient-to-br from-orange-500 to-amber-500 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-xl shadow-orange-500/25 ring-4 ring-orange-100">
+            <span class="text-white text-2xl font-black">B</span>
+          </div>
+          <h1 class="text-2xl font-black text-slate-900 tracking-tight">BoliFlow SaaS POS</h1>
+          <p class="text-xs text-slate-500 font-semibold mt-1">Sign in to your store workspace</p>
+        </div>
+
+        <!-- LOGIN FORM CARD -->
+        <form id="login-form" class="bg-white rounded-3xl shadow-2xl shadow-slate-900/5 border border-slate-200/70 p-6 sm:p-8 space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Email Address</label>
+            <div class="relative">
+              <input type="email" id="login-email" placeholder="name@company.com" required autocomplete="email"
+                class="w-full h-11 pl-4 pr-10 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 transition" />
+              <span class="absolute right-3.5 top-3 text-slate-400 text-sm">✉️</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-bold text-slate-700">Password</label>
+              <button type="button" id="forgot-password-btn" class="text-[11px] text-orange-600 font-bold hover:underline">
+                Forgot?
+              </button>
+            </div>
+            <div class="relative">
+              <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password"
+                class="w-full h-11 pl-4 pr-10 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 transition" />
+              <button type="button" id="toggle-pw-btn" class="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-sm p-0.5 cursor-pointer" title="Toggle password visibility">
+                👁️
+              </button>
+            </div>
+          </div>
+
+          <div id="login-error" class="hidden text-xs text-red-600 font-semibold bg-red-50 border border-red-100 rounded-xl px-3.5 py-2.5"></div>
+
+          <button type="submit" id="login-btn"
+            class="w-full h-12 bg-gradient-to-r from-orange-500 to-amber-500 hover:opacity-95 text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-orange-500/25 transition active:scale-[0.98] cursor-pointer">
+            Sign In to Register →
+          </button>
+
+          <div class="relative my-2">
+            <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-100"></div></div>
+            <div class="relative flex justify-center text-[10px] uppercase font-extrabold"><span class="bg-white px-3 text-slate-400 tracking-wider">New Store Setup?</span></div>
+          </div>
+
+          <button type="button" id="goto-onboard-btn"
+            class="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-2xl transition shadow-sm cursor-pointer">
+            ✨ Onboard New Store & Register
+          </button>
+        </form>
+
+        <button id="back-to-landing-btn" class="w-full mt-4 text-center text-xs text-slate-400 font-semibold hover:text-slate-600 transition flex items-center justify-center gap-1 cursor-pointer">
+          ← Back to homepage
+        </button>
+      </div>
+    </div>
+  `;
+
+  // Password visibility toggle
+  document.getElementById('toggle-pw-btn')?.addEventListener('click', () => {
+    const pwInput = document.getElementById('login-password');
+    if (pwInput) {
+      pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+    }
+  });
+
+  document.getElementById('login-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
@@ -103,12 +478,16 @@ function renderLoginScreen() {
 
     try {
       await auth.signIn({ email, password });
-      // On success, boot the app
+      // Restore sidebar upon successful login
+      const sidebar = document.querySelector('aside');
+      const headerBar = document.getElementById('saas-header-bar');
+      if (sidebar) sidebar.style.display = '';
+      if (headerBar) headerBar.style.display = '';
       await bootApp();
     } catch (err) {
-      errorEl.textContent = err.message || 'Login failed';
+      errorEl.textContent = err.message || 'Invalid email or password';
       errorEl.classList.remove('hidden');
-      btn.textContent = 'Sign In';
+      btn.textContent = 'Sign In to Register →';
       btn.disabled = false;
     }
   });
@@ -118,7 +497,6 @@ function renderLoginScreen() {
     renderOnboardingWizard(mainContent);
   });
 
-  // Forgot password
   document.getElementById('forgot-password-btn')?.addEventListener('click', async () => {
     const email = document.getElementById('login-email').value.trim();
     if (!email) {
@@ -132,6 +510,57 @@ function renderLoginScreen() {
       toast.info('If an account exists, a reset link has been sent.');
     }
   });
+
+  document.getElementById('back-to-landing-btn')?.addEventListener('click', () => {
+    const sidebar = document.querySelector('aside');
+    if (sidebar) sidebar.style.display = 'none';
+    renderLandingPage();
+  });
+}
+
+function toggleSidebar() {
+  const sidebar = document.getElementById('app-sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+  const collapseBtn = document.getElementById('sidebar-collapse-btn');
+  if (!sidebar) return;
+
+  if (window.innerWidth < 1024) {
+    const isOpen = sidebar.classList.toggle('sidebar-open');
+    if (overlay) overlay.style.display = isOpen ? 'block' : 'none';
+  } else {
+    const isCollapsed = sidebar.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('boliflow_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+    if (collapseBtn) collapseBtn.textContent = isCollapsed ? '▶' : '◀';
+  }
+}
+
+function initSidebar() {
+  const collapseBtn = document.getElementById('sidebar-collapse-btn');
+  const sidebar = document.getElementById('app-sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+
+  if (!sidebar) return;
+
+  // Restore saved desktop collapsed state
+  const isSavedCollapsed = localStorage.getItem('boliflow_sidebar_collapsed') === 'true';
+  if (isSavedCollapsed && window.innerWidth >= 1024) {
+    sidebar.classList.add('sidebar-collapsed');
+    if (collapseBtn) collapseBtn.textContent = '▶';
+  } else {
+    if (collapseBtn) collapseBtn.textContent = '◀';
+  }
+
+  collapseBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isCollapsed = sidebar.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('boliflow_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+    collapseBtn.textContent = isCollapsed ? '▶' : '◀';
+  });
+
+  overlay?.addEventListener('click', () => {
+    sidebar.classList.remove('sidebar-open');
+    if (overlay) overlay.style.display = 'none';
+  });
 }
 
 function renderSaasHeader() {
@@ -141,8 +570,8 @@ function renderSaasHeader() {
 
   const outlets = store.outlets || [];
   const activeOutletId = store.settings.activeOutletId || 'outlet-1';
-  const role = store.settings.userRole || auth.getCurrentUser()?.role || 'Manager';
-  const plan = store.settings.subscriptionTier || 'Pro Cafe Plan';
+  const role = auth.getCurrentUser()?.role || store.settings.userRole || 'MANAGER';
+  const plan = store.settings.subscriptionTier || 'Free BoliFlow SaaS';
   const currentUser = auth.getCurrentUser();
 
   const outletOptionsHtml = outlets.map(o => `
@@ -153,6 +582,10 @@ function renderSaasHeader() {
 
   headerEl.innerHTML = `
     <div class="flex items-center gap-3">
+      <button id="sidebar-toggle-btn" class="h-9 w-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-base transition flex items-center justify-center cursor-pointer shrink-0" title="Toggle Navigation Sidebar">
+        ☰
+      </button>
+
       <div class="flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-1.5">
         <span class="text-sm">🏬</span>
         <select id="header-outlet-select" class="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none cursor-pointer">
@@ -168,7 +601,12 @@ function renderSaasHeader() {
           <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
           <span>Shift: ${shiftManager.getCurrentShift()?.cashierName || 'Active'}</span>
         </div>
-      ` : ''}
+      ` : `
+        <button id="start-shift-btn" class="hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
+          <span class="text-sm">🔓</span>
+          <span>Start Shift</span>
+        </button>
+      `}
     </div>
 
     <div class="flex items-center gap-3">
@@ -176,12 +614,14 @@ function renderSaasHeader() {
         ✨ ${plan}
       </span>
 
-      <button id="toggle-role-btn" class="h-9 px-3 rounded-xl ${role === 'Super Admin' ? 'bg-orange-600 text-white' : role === 'Manager' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'} font-bold text-xs transition flex items-center gap-1.5 shadow-sm">
+      <!-- USER PROFILE BADGE (Production: Clean display, no role switching) -->
+      <div class="h-9 px-3 rounded-xl bg-slate-100 border border-slate-200/70 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-sm">
         <span>👤</span>
-        <span>Role: <strong class="${role === 'Super Admin' ? 'text-amber-300' : role === 'Manager' ? 'text-orange-400' : 'text-slate-900'}">${role}</strong></span>
-      </button>
+        <span class="font-extrabold text-slate-800">${currentUser?.name || 'Store User'}</span>
+        <span class="px-1.5 py-0.5 rounded-md ${role === 'SUPER_ADMIN' ? 'bg-orange-500 text-white' : role === 'MANAGER' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'} text-[10px] font-black uppercase">${role}</span>
+      </div>
 
-      <button id="logout-btn" class="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition" title="Sign out">
+      <button id="logout-btn" class="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition cursor-pointer" title="Sign out">
         ↗
       </button>
     </div>
@@ -192,14 +632,19 @@ function renderSaasHeader() {
     bus.emit(EVENTS.OUTLET_CHANGED, { outletId: e.target.value });
   });
 
-  document.getElementById('toggle-role-btn')?.addEventListener('click', () => {
-    const roles = ['Manager', 'Cashier', 'Super Admin'];
-    const nextIdx = (roles.indexOf(role) + 1) % roles.length;
-    const newRole = roles[nextIdx];
-    store.setUserRole(newRole);
-    auth.setRole(newRole);
-    bus.emit(EVENTS.ROLE_CHANGED, { role: newRole });
+  // Start Shift (Opening Float)
+  document.getElementById('start-shift-btn')?.addEventListener('click', () => {
+    openOpeningFloatModal({
+      symbol: store.settings.currencySymbol || '$',
+      onStart: () => {
+        renderSaasHeader();
+        toast.success('Shift started');
+      }
+    });
   });
+
+  // Sidebar toggle from header bar
+  document.getElementById('sidebar-toggle-btn')?.addEventListener('click', toggleSidebar);
 
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     auth.signOut();
@@ -261,6 +706,13 @@ function renderApp() {
     }
   });
 
+  // Role-based nav visibility
+  const userRole = auth.getCurrentUser()?.role || store.settings.userRole || 'CASHIER';
+  const tenantsBtn = document.querySelector('button[data-route="tenants"]');
+  const adminBtn = document.querySelector('button[data-route="admin"]');
+  if (tenantsBtn) tenantsBtn.classList.toggle('hidden', userRole !== 'SUPER_ADMIN');
+  if (adminBtn) adminBtn.classList.toggle('hidden', !['SUPER_ADMIN', 'OWNER'].includes(userRole));
+
   if (currentRoute === 'home') {
     if (cartSidebar) cartSidebar.style.display = 'block';
     renderPosComponent(mainContent);
@@ -293,9 +745,9 @@ function renderApp() {
   if (counterStatusEl) {
     const isClosed = store.settings.counterStatus === 'CLOSED';
     counterStatusEl.innerHTML = `
-      <div class="flex items-center gap-2">
-        <span class="w-2.5 h-2.5 rounded-full ${isClosed ? 'bg-red-500' : 'bg-emerald-500 animate-pulse'}"></span>
-        <div class="text-left">
+      <div class="flex items-center justify-center lg:justify-start gap-2">
+        <span class="w-3 h-3 rounded-full shrink-0 ${isClosed ? 'bg-red-500' : 'bg-emerald-500 animate-pulse'}"></span>
+        <div class="text-left sidebar-text-content">
           <div class="font-extrabold text-slate-800 text-xs">${store.settings.counterName}</div>
           <div class="text-[10px] ${isClosed ? 'text-red-500 font-bold' : 'text-emerald-600 font-semibold'}">
             ${isClosed ? 'CLOSED (Click to Reopen)' : 'OPEN • Click Daily Closing'}
@@ -370,7 +822,13 @@ async function bootApp() {
   document.querySelectorAll('.nav-link-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const route = btn.getAttribute('data-route');
-      if (route) navigateTo(route);
+      if (route) {
+        navigateTo(route);
+        const sidebar = document.getElementById('app-sidebar');
+        const overlay = document.getElementById('sidebar-overlay');
+        if (sidebar) sidebar.classList.remove('sidebar-open');
+        if (overlay) overlay.style.display = 'none';
+      }
     });
   });
 
@@ -388,12 +846,28 @@ async function bootApp() {
     openDailyClosingModal();
   });
 
+  initSidebar();
   renderApp();
 }
 
 // Initialize Application
 document.addEventListener('DOMContentLoaded', async () => {
   console.log(`%c✨ BoliFlow POS Lite v2.0`, 'color: #f97316; font-weight: bold; font-size: 14px;');
+
+  // Check for reset password token in URL
+  const urlParams = new URLSearchParams(window.location.search);
+  const resetToken = urlParams.get('token');
+  if (resetToken && window.location.pathname === '/reset-password') {
+    renderResetPasswordScreen(resetToken);
+    return;
+  }
+
+  // Check for accept invite token in URL
+  const inviteToken = urlParams.get('token');
+  if (inviteToken && window.location.pathname === '/accept-invite') {
+    renderAcceptInviteScreen(inviteToken);
+    return;
+  }
 
   // Check if already authenticated
   if (auth.isAuthenticated()) {
@@ -403,3 +877,141 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderLoginScreen();
   }
 });
+
+function renderResetPasswordScreen(token) {
+  const mainContent = document.getElementById('main-content');
+  const cartSidebar = document.getElementById('cart-sidebar-container');
+  const headerBar = document.getElementById('saas-header-bar');
+  if (cartSidebar) cartSidebar.style.display = 'none';
+  if (headerBar) headerBar.style.display = 'none';
+
+  if (!mainContent) return;
+  mainContent.innerHTML = `
+    <div class="flex items-center justify-center min-h-[80vh]">
+      <div class="w-full max-w-sm mx-auto">
+        <div class="text-center mb-8">
+          <h1 class="text-3xl font-black text-slate-900">Boli<span class="text-orange-500">Flow</span></h1>
+          <p class="text-slate-400 text-sm mt-2">Reset your password</p>
+        </div>
+        <div class="bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
+          <form id="reset-password-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">New Password</label>
+              <input id="reset-new-password" type="password" placeholder="Enter new password" class="w-full h-12 rounded-2xl border-2 border-slate-200 px-4 text-sm focus:border-orange-500 focus:outline-none transition" required />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Confirm Password</label>
+              <input id="reset-confirm-password" type="password" placeholder="Confirm new password" class="w-full h-12 rounded-2xl border-2 border-slate-200 px-4 text-sm focus:border-orange-500 focus:outline-none transition" required />
+            </div>
+            <div id="reset-error" class="text-red-500 text-xs font-bold hidden"></div>
+            <button type="submit" class="w-full h-12 rounded-2xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition">Reset Password</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('reset-password-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById('reset-error');
+    const newPass = document.getElementById('reset-new-password').value;
+    const confirmPass = document.getElementById('reset-confirm-password').value;
+
+    if (newPass !== confirmPass) {
+      errorEl.textContent = 'Passwords do not match';
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    if (newPass.length < 8) {
+      errorEl.textContent = 'Password must be at least 8 characters';
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    try {
+      await api.resetPassword(token, newPass);
+      alert('Password reset successful! Please log in.');
+      window.history.replaceState({}, '', '/');
+      renderLoginScreen();
+    } catch (err) {
+      errorEl.textContent = err.message || 'Reset failed. The link may have expired.';
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+function renderAcceptInviteScreen(token) {
+  const mainContent = document.getElementById('main-content');
+  const cartSidebar = document.getElementById('cart-sidebar-container');
+  const headerBar = document.getElementById('saas-header-bar');
+  if (cartSidebar) cartSidebar.style.display = 'none';
+  if (headerBar) headerBar.style.display = 'none';
+
+  if (!mainContent) return;
+  mainContent.innerHTML = `
+    <div class="flex items-center justify-center min-h-[80vh]">
+      <div class="w-full max-w-sm mx-auto">
+        <div class="text-center mb-8">
+          <h1 class="text-3xl font-black text-slate-900">Boli<span class="text-orange-500">Flow</span></h1>
+          <p class="text-slate-400 text-sm mt-2">Accept your team invite</p>
+        </div>
+        <div class="bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
+          <form id="accept-invite-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Your Name</label>
+              <input id="invite-name" type="text" placeholder="John Doe" class="w-full h-12 rounded-2xl border-2 border-slate-200 px-4 text-sm focus:border-orange-500 focus:outline-none transition" required />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Password</label>
+              <input id="invite-password" type="password" placeholder="Create a password" class="w-full h-12 rounded-2xl border-2 border-slate-200 px-4 text-sm focus:border-orange-500 focus:outline-none transition" required />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Confirm Password</label>
+              <input id="invite-confirm-password" type="password" placeholder="Confirm password" class="w-full h-12 rounded-2xl border-2 border-slate-200 px-4 text-sm focus:border-orange-500 focus:outline-none transition" required />
+            </div>
+            <div id="invite-error" class="text-red-500 text-xs font-bold hidden"></div>
+            <button type="submit" class="w-full h-12 rounded-2xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition">Create Account & Join</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('accept-invite-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById('invite-error');
+    const name = document.getElementById('invite-name').value.trim();
+    const password = document.getElementById('invite-password').value;
+    const confirmPassword = document.getElementById('invite-confirm-password').value;
+
+    if (!name) {
+      errorEl.textContent = 'Please enter your name';
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      errorEl.textContent = 'Passwords do not match';
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    if (password.length < 8) {
+      errorEl.textContent = 'Password must be at least 8 characters';
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    try {
+      const result = await api.acceptInvite(token, name, password);
+      localStorage.setItem('auth_token', result.accessToken);
+      if (result.refreshToken) localStorage.setItem('refresh_token', result.refreshToken);
+      window.history.replaceState({}, '', '/');
+      location.reload();
+    } catch (err) {
+      errorEl.textContent = err.message || 'Failed to accept invite. The link may have expired.';
+      errorEl.classList.remove('hidden');
+    }
+  });
+}

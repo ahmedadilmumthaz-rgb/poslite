@@ -94,7 +94,7 @@ export function openOpeningFloatModal({ symbol = '$', onStart = null }) {
 
       ${BoliCard({
         className: 'p-4 bg-emerald-50/50 border-emerald-100 space-y-3',
-        body: `
+        content: `
           <label class="block text-xs font-extrabold text-emerald-900 uppercase tracking-wider">
             Opening Cash Float
           </label>

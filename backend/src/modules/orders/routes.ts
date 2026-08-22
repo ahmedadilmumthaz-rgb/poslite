@@ -5,29 +5,36 @@ import { z } from 'zod';
 import { OrderStatus } from '@prisma/client';
 
 const orderItemSchema = z.object({
-  productId: z.string().uuid(),
-  quantity: z.number().int().positive(),
-  price: z.number().positive(),
+  productId: z.string(),
+  quantity: z.number().positive(),
+  price: z.number().min(0),
+  name: z.string().optional(),
   notes: z.string().optional(),
-  modifiers: z.array(z.object({
-    name: z.string(),
-    price: z.number(),
-  })).optional(),
+  modifiers: z.union([z.string(), z.array(z.any())]).optional(),
 });
 
 const createOrderSchema = z.object({
-  outletId: z.string().uuid().optional(),
-  customerId: z.string().uuid().optional(),
+  outletId: z.string().optional(),
+  customerId: z.string().optional(),
   orderType: z.enum(['TAKEOUT', 'DINE_IN', 'DELIVERY']).default('TAKEOUT'),
   items: z.array(orderItemSchema).min(1),
   discount: z.number().min(0).default(0),
   notes: z.string().optional(),
   payments: z.array(z.object({
-    method: z.enum(['CASH', 'CARD', 'QR_PAY', 'BANK_TRANSFER', 'OTHER']),
-    amount: z.number().positive(),
+    method: z.string(),
+    amount: z.number().min(0),
     reference: z.string().optional(),
   })).min(1),
 });
+
+const mapPaymentMethod = (m: string) => {
+  const upper = String(m || '').toUpperCase();
+  if (upper === 'CASH') return 'CASH';
+  if (upper === 'CARD') return 'CARD';
+  if (upper === 'QR' || upper === 'QR_PAY' || upper === 'QRPAY') return 'QR_PAY';
+  if (upper === 'BANK_TRANSFER' || upper === 'TRANSFER') return 'BANK_TRANSFER';
+  return 'OTHER';
+};
 
 export async function orderRoutes(fastify: FastifyInstance) {
   // GET /api/orders
@@ -75,7 +82,13 @@ export async function orderRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     const order = await fastify.prisma.order.findFirst({
-      where: { id, tenantId: request.tenantId },
+      where: {
+        tenantId: request.tenantId,
+        OR: [
+          { id },
+          { orderNo: id }
+        ]
+      },
       include: {
         items: {
           include: { product: true },
@@ -108,18 +121,111 @@ export async function orderRoutes(fastify: FastifyInstance) {
 
     // Calculate totals
     const subtotal = body.items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const taxRate = 0.1; // TODO: Get from tenant settings
-    const tax = (subtotal - body.discount) * taxRate;
+    
+    // Read tax rate from tenant settings
+    let taxRate = 0.1;
+    try {
+      const taxSetting = await fastify.prisma.setting.findUnique({
+        where: { tenantId: request.tenantId },
+      });
+      if (taxSetting && taxSetting.value) {
+        const val = typeof taxSetting.value === 'object' ? (taxSetting.value as any).taxRate : taxSetting.value;
+        taxRate = parseFloat(String(val)) / 100 || 0.1;
+      }
+    } catch {
+      // fallback to 10%
+    }
+    
+    const tax = (subtotal - (body.discount || 0)) * taxRate;
     const total = subtotal - body.discount + tax;
+
+    // Resolve valid outletId
+    let validOutletId: string | undefined = undefined;
+    if (body.outletId) {
+      const existingOutlet = await fastify.prisma.outlet.findFirst({
+        where: { id: body.outletId, tenantId: request.tenantId }
+      });
+      if (existingOutlet) validOutletId = existingOutlet.id;
+    }
+    if (!validOutletId) {
+      const anyOutlet = await fastify.prisma.outlet.findFirst({
+        where: { tenantId: request.tenantId }
+      });
+      if (anyOutlet) validOutletId = anyOutlet.id;
+    }
+
+    // Resolve valid customerId
+    let validCustomerId: string | undefined = undefined;
+    if (body.customerId) {
+      const existingCustomer = await fastify.prisma.customer.findFirst({
+        where: { id: body.customerId, tenantId: request.tenantId }
+      });
+      if (existingCustomer) validCustomerId = existingCustomer.id;
+    }
+
+    // Resolve valid cashierId
+    let validCashierId = request.user?.id;
+    if (validCashierId) {
+      const existingUser = await fastify.prisma.user.findFirst({
+        where: { id: validCashierId }
+      });
+      if (!existingUser) {
+        const anyUser = await fastify.prisma.user.findFirst({
+          where: { tenantId: request.tenantId }
+        });
+        if (anyUser) validCashierId = anyUser.id;
+      }
+    }
+
+    // Ensure valid DB product IDs for each item
+    const resolvedItems: any[] = [];
+    for (const item of body.items) {
+      let dbProductId = item.productId;
+      let existingProduct = await fastify.prisma.product.findFirst({
+        where: {
+          tenantId: request.tenantId,
+          OR: [
+            { id: item.productId },
+            { name: item.name || '' }
+          ]
+        }
+      });
+
+      if (!existingProduct) {
+        try {
+          existingProduct = await fastify.prisma.product.create({
+            data: {
+              tenantId: request.tenantId,
+              name: item.name || 'Menu Item',
+              price: item.price || 0,
+              active: true
+            }
+          });
+        } catch {
+          existingProduct = await fastify.prisma.product.findFirst({
+            where: { tenantId: request.tenantId }
+          });
+        }
+      }
+
+      if (existingProduct) {
+        dbProductId = existingProduct.id;
+      }
+
+      resolvedItems.push({
+        ...item,
+        productId: dbProductId
+      });
+    }
 
     // Create order with items and payments in a transaction
     const order = await fastify.prisma.$transaction(async (tx) => {
       const newOrder = await tx.order.create({
         data: {
           tenantId: request.tenantId,
-          outletId: body.outletId || undefined,
-          customerId: body.customerId || undefined,
-          cashierId: request.user.id,
+          outletId: validOutletId,
+          customerId: validCustomerId,
+          cashierId: validCashierId || request.user.id,
           orderNo,
           orderType: body.orderType,
           subtotal,
@@ -128,18 +234,18 @@ export async function orderRoutes(fastify: FastifyInstance) {
           total,
           notes: body.notes,
           items: {
-            create: body.items.map((item) => ({
+            create: resolvedItems.map((item) => ({
               productId: item.productId,
-              quantity: item.quantity,
+              quantity: Math.round(item.quantity),
               price: item.price,
               total: item.price * item.quantity,
               notes: item.notes,
-              modifiers: item.modifiers || undefined,
+              modifiers: typeof item.modifiers === 'string' ? (item.modifiers ? JSON.parse(item.modifiers) : []) : (item.modifiers || []),
             })),
           },
           payments: {
             create: body.payments.map((payment) => ({
-              method: payment.method,
+              method: mapPaymentMethod(payment.method) as any,
               amount: payment.amount,
               reference: payment.reference,
             })),
@@ -153,6 +259,12 @@ export async function orderRoutes(fastify: FastifyInstance) {
 
       return newOrder;
     });
+
+    // Track tenant activity (inactivity enforcement)
+    fastify.prisma.tenant.update({
+      where: { id: request.tenantId },
+      data: { lastActivityAt: new Date() },
+    }).catch(() => {});
 
     return reply.status(201).send(order);
   });
@@ -170,7 +282,13 @@ export async function orderRoutes(fastify: FastifyInstance) {
     }
 
     const order = await fastify.prisma.order.updateMany({
-      where: { id, tenantId: request.tenantId },
+      where: {
+        tenantId: request.tenantId,
+        OR: [
+          { id },
+          { orderNo: id }
+        ]
+      },
       data: { status },
     });
 
@@ -178,7 +296,15 @@ export async function orderRoutes(fastify: FastifyInstance) {
       return reply.status(404).send({ error: 'Order not found' });
     }
 
-    return await fastify.prisma.order.findUnique({ where: { id } });
+    return await fastify.prisma.order.findFirst({
+      where: {
+        tenantId: request.tenantId,
+        OR: [
+          { id },
+          { orderNo: id }
+        ]
+      }
+    });
   });
 
   // POST /api/orders/:id/pay

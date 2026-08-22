@@ -28,7 +28,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'manage_shifts', 'manage_settings',
   ],
   MANAGER: [
-    'manage_products', 'manage_categories', 'manage_customers', 'manage_orders',
+    'manage_users', 'manage_settings', 'manage_products', 'manage_categories', 'manage_customers', 'manage_orders',
     'process_payments', 'refund_orders', 'view_reports', 'manage_shifts',
   ],
   CASHIER: ['manage_customers', 'manage_orders', 'process_payments'],

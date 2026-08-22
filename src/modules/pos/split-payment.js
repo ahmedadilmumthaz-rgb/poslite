@@ -1,7 +1,7 @@
 // BoliFlow POS — Split Payments Module
 // Allows splitting a single order across multiple payment methods.
 
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency } from '../../../js/utils/formatters.js';
 import { closeBoliModal, openBoliModalWithFooter } from '../../ui/modal.js';
 import { bus, EVENTS } from '../../core/events.js';
 
@@ -17,10 +17,32 @@ export function openSplitPaymentModal({ total = 0, symbol = '$', onConfirm = nul
     { method: 'cash', amount: 0 },
     { method: 'card', amount: 0 }
   ];
+  // Keep raw strings per input so typing "1." doesn't get mangled by parseFloat
+  const rawValues = { 0: '', 1: '' };
 
   function getRemaining() {
     const used = payments.reduce((sum, p) => sum + p.amount, 0);
     return Math.round((total - used) * 100) / 100;
+  }
+
+  function parseAmount(idx) {
+    const raw = (rawValues[idx] || '').replace(/[^0-9.]/g, '');
+    if (!raw || raw === '.') return 0;
+    const parsed = parseFloat(raw);
+    return isNaN(parsed) ? 0 : Math.round(parsed * 100) / 100;
+  }
+
+  function updateFooterAndRemaining() {
+    const remaining = getRemaining();
+    const remEl = document.getElementById('split-remaining');
+    if (remEl) remEl.textContent = formatCurrency(remaining, symbol);
+    const confirmBtn = document.getElementById('confirm-split-btn');
+    if (confirmBtn) {
+      confirmBtn.disabled = remaining > 0.01;
+      confirmBtn.className = remaining > 0.01
+        ? 'h-12 px-6 rounded-2xl bg-orange-500 text-white font-extrabold text-sm transition opacity-50 cursor-not-allowed'
+        : 'h-12 px-6 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-500/25 transition';
+    }
   }
 
   function renderContent() {
@@ -39,10 +61,12 @@ export function openSplitPaymentModal({ total = 0, symbol = '$', onConfirm = nul
         <div class="flex items-center gap-1">
           <span class="text-sm font-bold text-slate-400">${symbol}</span>
           <input 
-            type="number" 
-            step="0.01" 
+            type="text" 
+            inputmode="decimal"
             data-split-amount="${idx}"
-            value="${p.amount}" 
+            value="${rawValues[idx] !== undefined ? rawValues[idx] : (p.amount || '')}" 
+            placeholder="0.00"
+            autocomplete="off"
             class="w-28 h-9 rounded-lg border border-slate-200 px-2 text-sm font-extrabold text-slate-900 focus:border-orange-500 focus:outline-none"
           />
         </div>
@@ -76,7 +100,7 @@ export function openSplitPaymentModal({ total = 0, symbol = '$', onConfirm = nul
         <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white text-center">
           <div class="text-[10px] text-slate-400 uppercase tracking-widest">Total Amount</div>
           <div class="text-3xl font-black text-orange-400 mt-1">${formatCurrency(total, symbol)}</div>
-          <div class="text-xs text-slate-400 mt-1">Remaining: <strong class="text-white">${formatCurrency(remaining, symbol)}</strong></div>
+          <div class="text-xs text-slate-400 mt-1">Remaining: <strong id="split-remaining" class="text-white">${formatCurrency(remaining, symbol)}</strong></div>
         </div>
         ${paymentsHtml}
         <button id="add-split-method-btn" class="w-full h-10 rounded-xl border-2 border-dashed border-slate-300 hover:border-orange-400 text-slate-500 hover:text-orange-500 font-bold text-xs transition">
@@ -93,20 +117,26 @@ export function openSplitPaymentModal({ total = 0, symbol = '$', onConfirm = nul
       size: 'md'
     });
 
-    // Attach listeners
-    document.getElementById('cancel-split-btn')?.addEventListener('click', () => closeBoliModal());
-    document.getElementById('add-split-method-btn')?.addEventListener('click', () => {
-      payments.push({ method: 'cash', amount: 0 });
-      renderContent();
-      attachListeners();
-    });
-    document.getElementById('confirm-split-btn')?.addEventListener('click', () => {
-      if (onConfirm) onConfirm(payments.filter(p => p.amount > 0));
-      closeBoliModal();
-    });
+    attachListeners();
   }
 
   function attachListeners() {
+    document.getElementById('cancel-split-btn')?.addEventListener('click', () => closeBoliModal());
+
+    document.getElementById('add-split-method-btn')?.addEventListener('click', () => {
+      const newIdx = payments.length;
+      payments.push({ method: 'cash', amount: 0 });
+      rawValues[newIdx] = '';
+      renderContent();
+    });
+
+    document.getElementById('confirm-split-btn')?.addEventListener('click', () => {
+      // Finalize all amounts from raw values
+      payments.forEach((p, i) => { p.amount = parseAmount(i); });
+      if (onConfirm) onConfirm(payments.filter(p => p.amount > 0));
+      closeBoliModal();
+    });
+
     document.querySelectorAll('[data-split-method]').forEach(sel => {
       sel.addEventListener('change', (e) => {
         const idx = parseInt(e.target.getAttribute('data-split-method'));
@@ -114,12 +144,39 @@ export function openSplitPaymentModal({ total = 0, symbol = '$', onConfirm = nul
       });
     });
 
+    // Input: store raw text during typing, only parse + update state on blur
     document.querySelectorAll('[data-split-amount]').forEach(input => {
       input.addEventListener('input', (e) => {
         const idx = parseInt(e.target.getAttribute('data-split-amount'));
-        payments[idx].amount = parseFloat(e.target.value) || 0;
-        renderContent();
-        attachListeners();
+        const raw = e.target.value.replace(/[^0-9.]/g, '');
+        // Only allow one decimal point
+        const parts = raw.split('.');
+        const sanitized = parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : raw;
+        rawValues[idx] = sanitized;
+        // Don't update payments yet — just update remaining preview
+        const used = payments.reduce((sum, p, i) => sum + (i === idx ? parseAmount(idx) : p.amount), 0);
+        const remaining = Math.round((total - used) * 100) / 100;
+        const remEl = document.getElementById('split-remaining');
+        if (remEl) remEl.textContent = formatCurrency(remaining, symbol);
+        const confirmBtn = document.getElementById('confirm-split-btn');
+        if (confirmBtn) {
+          confirmBtn.disabled = remaining > 0.01;
+          confirmBtn.className = remaining > 0.01
+            ? 'h-12 px-6 rounded-2xl bg-orange-500 text-white font-extrabold text-sm transition opacity-50 cursor-not-allowed'
+            : 'h-12 px-6 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-500/25 transition';
+        }
+      });
+
+      // Finalize on blur — commit parsed amount to payments
+      input.addEventListener('blur', (e) => {
+        const idx = parseInt(e.target.getAttribute('data-split-amount'));
+        payments[idx].amount = parseAmount(idx);
+      });
+
+      // Place cursor at end on focus for easier editing
+      input.addEventListener('focus', (e) => {
+        const len = e.target.value.length;
+        e.target.setSelectionRange(len, len);
       });
     });
 
@@ -128,13 +185,11 @@ export function openSplitPaymentModal({ total = 0, symbol = '$', onConfirm = nul
         const idx = parseInt(e.currentTarget.getAttribute('data-remove-split'));
         payments.splice(idx, 1);
         renderContent();
-        attachListeners();
       });
     });
   }
 
   renderContent();
-  attachListeners();
 }
 
 function getMethodIcon(method) {

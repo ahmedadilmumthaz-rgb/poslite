@@ -108,6 +108,12 @@ export async function authRoutes(fastify: FastifyInstance) {
     lockouts.delete(body.email);
     logger.auth({ action: 'login_success', userId: user.id, tenantId: user.tenantId, ip });
 
+    // Track tenant activity (inactivity enforcement)
+    fastify.prisma.tenant.update({
+      where: { id: user.tenantId },
+      data: { lastActivityAt: new Date() },
+    }).catch(() => {});
+
     const token = fastify.jwt.sign({
       id: user.id,
       tenantId: user.tenantId,
@@ -139,80 +145,11 @@ export async function authRoutes(fastify: FastifyInstance) {
     };
   });
 
-  // ── POST /api/auth/register ──
+  // ── POST /api/auth/register ── DISABLED (invite only) ──
   fastify.post('/register', {
     config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
-    const body = registerSchema.parse(request.body);
-
-    const existing = await fastify.prisma.user.findUnique({
-      where: { email: body.email },
-    });
-
-    if (existing) {
-      return reply.status(409).send({ error: 'Email already registered' });
-    }
-
-    // Create tenant if not provided, otherwise create new
-    let tenant;
-    if (body.tenantSlug) {
-      tenant = await fastify.prisma.tenant.findUnique({
-        where: { slug: body.tenantSlug },
-      });
-      if (!tenant) {
-        return reply.status(404).send({ error: 'Tenant not found' });
-      }
-    } else {
-      const slug = body.email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '-');
-      tenant = await fastify.prisma.tenant.create({
-        data: {
-          name: body.name + "'s Store",
-          slug: slug + '-' + Date.now().toString(36),
-          plan: 'FREE',
-        },
-      });
-    }
-
-    const hashedPassword = await bcrypt.hash(body.password, 12);
-
-    const user = await fastify.prisma.user.create({
-      data: {
-        tenantId: tenant.id,
-        name: body.name,
-        email: body.email,
-        password: hashedPassword,
-        role: 'OWNER',
-      },
-      include: { tenant: true },
-    });
-
-    const token = fastify.jwt.sign({
-      id: user.id,
-      tenantId: user.tenantId,
-      email: user.email,
-      role: user.role,
-    });
-
-    // Send welcome email (non-blocking)
-    emailService.sendWelcomeEmail(user.email, user.name, tenant.name).catch(err => {
-      logger.warn('auth:welcome_email_failed', { error: err.message });
-    });
-
-    return reply.status(201).send({
-      accessToken: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-      tenant: {
-        id: tenant.id,
-        name: tenant.name,
-        slug: tenant.slug,
-        plan: tenant.plan,
-      },
-    });
+    return reply.status(403).send({ error: 'Public registration is disabled. Please request an invite from your team admin.' });
   });
 
   // ── GET /api/auth/me ──
@@ -424,7 +361,7 @@ export async function authRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await fastify.prisma.user.findUnique({
       where: { id: request.user.id },
-      include: { tenant: true },
+      include: { tenant: { include: { subscription: true } } },
     });
 
     if (!user || !user.tenant) {
@@ -432,6 +369,7 @@ export async function authRoutes(fastify: FastifyInstance) {
     }
 
     const tenant = user.tenant as any;
+    const subscription = tenant.subscription as any;
 
     if (tenant.status === 'SUSPENDED') {
       return reply.status(403).send({
@@ -441,7 +379,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    if (tenant.status === 'EXPIRED') {
+    if (subscription && subscription.status === 'EXPIRED') {
       return reply.status(403).send({
         allowed: false,
         reason: 'expired',
@@ -449,28 +387,26 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    if (tenant.plan === 'TRIAL' || !tenant.plan) {
-      const trialEnds = tenant.trialEndsAt ? new Date(tenant.trialEndsAt) : null;
-      if (trialEnds && trialEnds < new Date()) {
+    if (subscription && subscription.trialEndsAt) {
+      const trialEnds = new Date(subscription.trialEndsAt);
+      if (trialEnds < new Date()) {
         return reply.status(403).send({
           allowed: false,
           reason: 'trial_expired',
           message: 'Your trial has expired. Please upgrade to continue.',
-          trialEndsAt: tenant.trialEndsAt,
+          trialEndsAt: subscription.trialEndsAt,
         });
       }
 
-      const daysLeft = trialEnds
-        ? Math.ceil((trialEnds.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-        : null;
+      const daysLeft = Math.ceil((trialEnds.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 
       return {
         allowed: true,
         reason: 'trial_active',
-        plan: tenant.plan || 'TRIAL',
-        trialEndsAt: tenant.trialEndsAt,
+        plan: subscription.plan || 'FREE',
+        trialEndsAt: subscription.trialEndsAt,
         daysLeft,
-        warning: daysLeft !== null && daysLeft <= 3,
+        warning: daysLeft <= 3,
       };
     }
 
@@ -480,5 +416,193 @@ export async function authRoutes(fastify: FastifyInstance) {
       plan: tenant.plan,
       status: tenant.status,
     };
+  });
+
+  // ── POST /api/auth/invite — Send team member invite ──
+  const inviteSchema = z.object({
+    email: z.string().email(),
+    name: z.string().optional(),
+    role: z.enum(['SUPER_ADMIN', 'OWNER', 'MANAGER', 'CASHIER', 'KITCHEN']).default('MANAGER'),
+    tenantId: z.string().uuid().optional(),
+  });
+
+  fastify.post('/invite', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = inviteSchema.parse(request.body);
+    const userRole = request.user.role;
+
+    // Resolve target tenant: SUPER_ADMIN may target any tenant, otherwise own tenant
+    const tenantId = (userRole === 'SUPER_ADMIN' && body.tenantId) ? body.tenantId : request.user.tenantId;
+
+    // Permission: SUPER_ADMIN any role; MANAGER/OWNER only CASHIER/KITCHEN to own tenant
+    if (userRole === 'SUPER_ADMIN') {
+      // allowed
+    } else if (userRole === 'MANAGER' || userRole === 'OWNER') {
+      if (body.role !== 'CASHIER' && body.role !== 'KITCHEN') {
+        return reply.status(403).send({ error: 'Managers can only invite Cashier or Kitchen staff' });
+      }
+    } else {
+      return reply.status(403).send({ error: 'You are not allowed to invite team members' });
+    }
+
+    // Check if user already exists
+    const existingUser = await fastify.prisma.user.findUnique({
+      where: { email: body.email },
+    });
+    if (existingUser) {
+      if (existingUser.active) {
+        return reply.status(409).send({ error: 'An active user with this email already exists' });
+      } else {
+        // User was previously deactivated; remove old record so fresh invite can proceed
+        await fastify.prisma.user.delete({ where: { id: existingUser.id } });
+      }
+    }
+
+    // Check for pending invite
+    const existingInvite = await fastify.prisma.invite.findFirst({
+      where: { tenantId, email: body.email, acceptedAt: null },
+    });
+    if (existingInvite) {
+      return reply.status(409).send({ error: 'An invite is already pending for this email' });
+    }
+
+    // Invalidate old invites for this email
+    await fastify.prisma.invite.deleteMany({
+      where: { tenantId, email: body.email },
+    });
+
+    // Generate token
+    const crypto = await import('crypto');
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+
+    const invite = await fastify.prisma.invite.create({
+      data: {
+        tenantId,
+        email: body.email,
+        name: body.name || null,
+        role: body.role,
+        token,
+        expiresAt,
+      },
+    });
+
+    // Get tenant name for email
+    const tenant = await fastify.prisma.tenant.findUnique({
+      where: { id: tenantId },
+    });
+
+    // Send invite email (non-blocking)
+    emailService.sendTeamInvite(
+      body.email,
+      body.name || 'Team Member',
+      tenant?.name || 'Your Team',
+      token,
+      body.role,
+    ).catch(err => {
+      logger.warn('auth:invite_email_failed', { error: err.message });
+    });
+
+    return reply.status(201).send({
+      message: `Invite sent to ${body.email}`,
+      invite: {
+        id: invite.id,
+        email: invite.email,
+        role: invite.role,
+        expiresAt: invite.expiresAt,
+      },
+    });
+  });
+
+  // ── POST /api/auth/accept-invite — Accept invite and create account ──
+  const acceptInviteSchema = z.object({
+    token: z.string(),
+    password: passwordSchema,
+    name: z.string().min(2, 'Name must be at least 2 characters'),
+  });
+
+  fastify.post('/accept-invite', {
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = acceptInviteSchema.parse(request.body);
+
+    const invite = await fastify.prisma.invite.findUnique({
+      where: { token: body.token },
+      include: { tenant: true },
+    });
+
+    if (!invite) {
+      return reply.status(404).send({ error: 'Invalid invite link' });
+    }
+
+    if (invite.acceptedAt) {
+      return reply.status(410).send({ error: 'This invite has already been accepted' });
+    }
+
+    if (new Date() > invite.expiresAt) {
+      return reply.status(410).send({ error: 'This invite has expired. Please request a new one.' });
+    }
+
+    // Check email not already registered
+    const existingUser = await fastify.prisma.user.findUnique({
+      where: { email: invite.email },
+    });
+    if (existingUser) {
+      return reply.status(409).send({ error: 'An account with this email already exists' });
+    }
+
+    const hashedPassword = await bcrypt.hash(body.password, 12);
+
+    // Create user and mark invite as accepted in a transaction
+    const user = await fastify.prisma.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          tenantId: invite.tenantId,
+          name: body.name,
+          email: invite.email,
+          password: hashedPassword,
+          role: invite.role,
+        },
+        include: { tenant: true },
+      });
+
+      await tx.invite.update({
+        where: { id: invite.id },
+        data: { acceptedAt: new Date() },
+      });
+
+      return newUser;
+    });
+
+    const token = fastify.jwt.sign({
+      id: user.id,
+      tenantId: user.tenantId,
+      email: user.email,
+      role: user.role,
+    });
+
+    const refreshToken = fastify.jwt.sign(
+      { id: user.id, tenantId: user.tenantId },
+      { expiresIn: '30d' }
+    );
+
+    return reply.status(201).send({
+      accessToken: token,
+      refreshToken,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      tenant: {
+        id: user.tenant.id,
+        name: user.tenant.name,
+        slug: user.tenant.slug,
+        plan: user.tenant.plan,
+        status: user.tenant.status,
+      },
+    });
   });
 }

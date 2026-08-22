@@ -1,6 +1,6 @@
 // BoliFlow Design System — Cart Item (POS)
 
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency } from '../../../js/utils/formatters.js';
 
 /**
  * Renders a cart item row in the checkout sidebar.

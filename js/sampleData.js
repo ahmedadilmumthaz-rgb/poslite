@@ -119,7 +119,8 @@ export const INITIAL_PRODUCTS = [
     categoryId: 'cat-coffee',
     isSignature: true,
     image: 'https://images.unsplash.com/photo-1485808191679-5f86510681a2?auto=format&fit=crop&w=600&q=80',
-    active: true
+    active: true,
+    modifierGroupIds: ['group-milk', 'group-syrup', 'group-shots', 'group-prep']
   },
   {
     id: 'prod-11',
@@ -130,7 +131,8 @@ export const INITIAL_PRODUCTS = [
     categoryId: 'cat-coffee',
     isSignature: false,
     image: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=600&q=80',
-    active: true
+    active: true,
+    modifierGroupIds: ['group-milk', 'group-syrup', 'group-shots', 'group-prep']
   },
   {
     id: 'prod-12',
@@ -210,10 +212,10 @@ export const INITIAL_SETTINGS = {
   currencySymbol: '$',
   counterName: 'Express Register 01',
   receiptHeader: 'Welcome to BoliFlow Cafe & Takeout',
-  receiptFooter: 'Powered by BoliFlow Free SaaS • 100% Free POS for Cafes',
+  receiptFooter: 'Powered by BoliFlow with ♥',
   counterStatus: 'OPEN',
   activeOutletId: 'outlet-1',
-  userRole: 'Manager', // 'Manager' or 'Cashier'
+  userRole: 'MANAGER',
   subscriptionTier: 'Free BoliFlow SaaS (1 Outlet)',
   autoPrintKOT: true
 };

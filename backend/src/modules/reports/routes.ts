@@ -2,49 +2,59 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Decimal } from '@prisma/client/runtime/library';
+import { emailService } from '../../services/email';
 
 export async function reportRoutes(fastify: FastifyInstance) {
   // GET /api/reports/daily-sales
   fastify.get('/daily-sales', {
     preHandler: [fastify.authenticate, fastify.requirePermission('view_reports')],
   }, async (request: FastifyRequest) => {
-    const { date } = request.query as { date?: string };
-    const targetDate = date ? new Date(date) : new Date();
+    const { date, all } = request.query as { date?: string; all?: string };
     
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    const where: any = {
+      tenantId: request.tenantId,
+      status: { not: 'CANCELLED' },
+    };
+
+    if (!all && date !== 'all') {
+      const targetDate = date ? new Date(date) : new Date();
+      const startOfDay = new Date(targetDate);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(targetDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      where.createdAt = { gte: startOfDay, lte: endOfDay };
+    }
 
     const orders = await fastify.prisma.order.findMany({
-      where: {
-        tenantId: request.tenantId,
-        createdAt: { gte: startOfDay, lte: endOfDay },
-        status: { not: 'CANCELLED' },
-      },
+      where,
       include: { payments: true },
     });
 
-    const totalRevenue = orders.reduce((sum, o) => sum + Number(o.total), 0);
-    const cashSales = orders
-      .filter(o => o.payments.some(p => p.method === 'CASH'))
-      .reduce((sum, o) => sum + Number(o.total), 0);
-    const cardSales = orders
-      .filter(o => o.payments.some(p => p.method === 'CARD'))
-      .reduce((sum, o) => sum + Number(o.total), 0);
-    const qrSales = orders
-      .filter(o => o.payments.some(p => p.method === 'QR_PAY'))
-      .reduce((sum, o) => sum + Number(o.total), 0);
+    let totalRevenue = 0;
+    let cashSales = 0;
+    let cardSales = 0;
+    let qrSales = 0;
+
+    orders.forEach(o => {
+      const orderTotal = Number(o.total || 0);
+      totalRevenue += orderTotal;
+
+      (o.payments || []).forEach(p => {
+        const amt = Number(p.amount || 0);
+        if (p.method === 'CASH') cashSales += amt;
+        else if (p.method === 'CARD') cardSales += amt;
+        else if (p.method === 'QR_PAY') qrSales += amt;
+      });
+    });
 
     return {
-      date: targetDate.toISOString().split('T')[0],
-      totalRevenue,
+      date: date || new Date().toISOString().split('T')[0],
+      totalRevenue: Math.round(totalRevenue * 100) / 100,
       orderCount: orders.length,
-      cashSales,
-      cardSales,
-      qrSales,
-      avgTicket: orders.length > 0 ? totalRevenue / orders.length : 0,
+      cashSales: Math.round(cashSales * 100) / 100,
+      cardSales: Math.round(cardSales * 100) / 100,
+      qrSales: Math.round(qrSales * 100) / 100,
+      avgTicket: orders.length > 0 ? Math.round((totalRevenue / orders.length) * 100) / 100 : 0,
     };
   });
 
@@ -75,8 +85,8 @@ export async function reportRoutes(fastify: FastifyInstance) {
 
     return products.map(p => ({
       product: productDetails.find(pd => pd.id === p.productId),
-      totalQuantity: p._sum.quantity,
-      totalRevenue: p._sum.total,
+      totalQuantity: p._sum.quantity || 0,
+      totalRevenue: Number(p._sum.total || 0),
     }));
   });
 
@@ -106,7 +116,7 @@ export async function reportRoutes(fastify: FastifyInstance) {
 
     return orders.map(o => ({
       orderType: o.orderType,
-      revenue: o._sum.total,
+      revenue: Number(o._sum.total || 0),
       count: o._count,
     }));
   });
@@ -122,7 +132,6 @@ export async function reportRoutes(fastify: FastifyInstance) {
         tenantId: request.tenantId,
         status: { not: 'CANCELLED' },
       },
-      status: 'COMPLETED',
     };
 
     if (from || to) {
@@ -140,8 +149,114 @@ export async function reportRoutes(fastify: FastifyInstance) {
 
     return payments.map(p => ({
       method: p.method,
-      total: p._sum.amount,
+      total: Number(p._sum.amount || 0),
       count: p._count,
     }));
   });
+
+  // POST /api/reports/send-z-report
+  fastify.post('/send-z-report', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = request.body as any || {};
+
+    // 1. Find tenant owner/manager email
+    let recipientEmail = body.recipientEmail;
+    let ownerName = 'Store Owner';
+
+    if (!recipientEmail) {
+      // Find tenant owner
+      const ownerUser = await fastify.prisma.user.findFirst({
+        where: {
+          tenantId: request.tenantId,
+          role: { in: ['OWNER', 'MANAGER', 'SUPER_ADMIN'] },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      if (ownerUser) {
+        recipientEmail = ownerUser.email;
+        ownerName = ownerUser.name || 'Store Owner';
+      }
+    }
+
+    if (!recipientEmail && request.user?.email) {
+      recipientEmail = request.user.email;
+      ownerName = (request.user as any)?.name || request.user.email;
+    }
+
+    if (!recipientEmail) {
+      return reply.status(400).send({ error: 'No recipient email found for tenant' });
+    }
+
+    // 2. Fetch Shop / Tenant Settings
+    const tenant = await fastify.prisma.tenant.findUnique({
+      where: { id: request.tenantId },
+    });
+    const shopName = body.shopName || tenant?.name || 'BoliFlow Cafe & Takeout';
+
+    // 3. Ensure products sold breakdown exists
+    let productsSold = body.productsSold;
+    if (!productsSold || !Array.isArray(productsSold) || productsSold.length === 0) {
+      const topItems = await fastify.prisma.orderItem.groupBy({
+        by: ['productId'],
+        where: {
+          order: {
+            tenantId: request.tenantId,
+            status: { not: 'CANCELLED' },
+          },
+        },
+        _sum: { quantity: true, total: true },
+        orderBy: { _sum: { quantity: 'desc' } },
+        take: 15,
+      });
+
+      const productIds = topItems.map(i => i.productId);
+      const products = await fastify.prisma.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, name: true },
+      });
+      const productMap = new Map(products.map(p => [p.id, p.name]));
+
+      productsSold = topItems.map(item => ({
+        name: productMap.get(item.productId) || 'Menu Item',
+        qty: item._sum.quantity || 0,
+        revenue: Number(item._sum.total || 0),
+      }));
+    }
+
+    // 4. Send Z-Report via Email Service (Mailgun)
+    const reportData = {
+      reportId: body.reportId || `Z-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: body.timestamp || new Date().toISOString(),
+      shopName,
+      counterName: body.counterName || 'Express Register 01',
+      cashierName: body.cashierName || (request.user as any)?.name || request.user?.email,
+      currencySymbol: body.currencySymbol || '$',
+      totalRevenue: Number(body.totalRevenue || 0),
+      totalGross: Number(body.totalGross || body.totalRevenue || 0),
+      totalDiscount: Number(body.totalDiscount || 0),
+      totalTax: Number(body.totalTax || 0),
+      netSales: Number(body.netSales || body.totalRevenue || 0),
+      orderCount: Number(body.orderCount || 0),
+      cashExpected: Number(body.cashExpected || 0),
+      cashCounted: Number(body.cashCounted || 0),
+      variance: Number(body.variance || 0),
+      paymentBreakdown: body.paymentBreakdown || [],
+      productsSold,
+      revenueByType: body.revenueByType || [],
+      notes: body.notes || 'Register Closed',
+    };
+
+    const sendResult = await emailService.sendDailyZReport(recipientEmail, ownerName, reportData);
+
+    return {
+      success: sendResult.success,
+      sentTo: recipientEmail,
+      reportId: reportData.reportId,
+      messageId: sendResult.messageId,
+      error: sendResult.error,
+    };
+  });
 }
+

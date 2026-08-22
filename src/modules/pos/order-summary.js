@@ -1,6 +1,6 @@
 // BoliFlow Design System — Order Summary (POS)
 
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency } from '../../../js/utils/formatters.js';
 
 /**
  * Renders the order totals section (subtotal, discount, tax, total).
@@ -37,7 +37,7 @@ export function BoliOrderSummary({ calculations, currencySymbol = '$', taxRate =
         <span class="text-slate-900">${formatCurrency(grandTotal, currencySymbol)}</span>
       </div>
     </div>
-  );
+  `;
 }
 
 /**

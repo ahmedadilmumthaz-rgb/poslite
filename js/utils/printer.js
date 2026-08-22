@@ -117,7 +117,7 @@ export function renderReceiptHtml(order) {
           ||||| | |||| ||| |||| | |||
         </div>
         <div class="text-[10px] text-slate-400 mt-1 uppercase">${order.id}</div>
-        <div class="text-xs text-slate-500 mt-3 italic font-sans">${settings.receiptFooter || 'Thank you for your visit!'}</div>
+        <div class="text-xs text-slate-500 mt-3 italic font-sans">${settings.receiptFooter || 'Powered by BoliFlow with ♥'}</div>
       </div>
     </div>
   `;
@@ -185,6 +185,72 @@ export function openReceiptModal(order) {
 
   let currentTab = 'customer'; // 'customer' or 'kot'
 
+  // Inject thermal print CSS if not already present
+  if (!document.getElementById('thermal-print-css')) {
+    const style = document.createElement('style');
+    style.id = 'thermal-print-css';
+    style.textContent = `
+      @media print {
+        body * { visibility: hidden !important; }
+        #printable-receipt-area, #printable-receipt-area * { visibility: visible !important; }
+        #printable-receipt-area {
+          position: fixed !important;
+          left: 0 !important;
+          top: 0 !important;
+          width: 80mm !important;
+          margin: 0 !important;
+          padding: 2mm !important;
+          background: white !important;
+          box-shadow: none !important;
+          border: none !important;
+          border-radius: 0 !important;
+          max-height: none !important;
+          overflow: visible !important;
+        }
+        .thermal-receipt {
+          width: 80mm !important;
+          max-width: 80mm !important;
+          min-width: 80mm !important;
+          padding: 2mm 3mm !important;
+          margin: 0 !important;
+          border: none !important;
+          border-radius: 0 !important;
+          box-shadow: none !important;
+          font-size: 11px !important;
+          line-height: 1.3 !important;
+          color: #000 !important;
+          background: white !important;
+        }
+        .thermal-receipt .text-xl { font-size: 14px !important; }
+        .thermal-receipt .text-base { font-size: 12px !important; }
+        .thermal-receipt .text-xs { font-size: 9px !important; }
+        .thermal-receipt .text-\[10px\] { font-size: 8px !important; }
+        .thermal-receipt .pb-4 { padding-bottom: 2mm !important; }
+        .thermal-receipt .py-1 { padding-top: 1mm !important; padding-bottom: 1mm !important; }
+        .thermal-receipt .py-1\.5 { padding-top: 1mm !important; padding-bottom: 1mm !important; }
+        .thermal-receipt .py-2 { padding-top: 1.5mm !important; padding-bottom: 1.5mm !important; }
+        .thermal-receipt .py-3 { padding-top: 2mm !important; padding-bottom: 2mm !important; }
+        .thermal-receipt .py-4 { padding-top: 2mm !important; padding-bottom: 2mm !important; }
+        .thermal-receipt .pt-4 { padding-top: 2mm !important; }
+        .thermal-receipt .p-6 { padding: 2mm 3mm !important; }
+        .thermal-receipt .rounded-2xl { border-radius: 0 !important; }
+        .thermal-receipt .shadow-lg { box-shadow: none !important; }
+        .thermal-receipt .border { border: none !important; }
+        .thermal-receipt .border-dashed { border-style: none !important; }
+        .thermal-receipt .inline-block { display: inline !important; }
+        .thermal-receipt .mb-1 { margin-bottom: 0.5mm !important; }
+        .thermal-receipt .mt-1 { margin-top: 0.5mm !important; }
+        .thermal-receipt .mt-2 { margin-top: 1mm !important; }
+        .thermal-receipt .mt-3 { margin-top: 1.5mm !important; }
+        .thermal-receipt .pt-2 { padding-top: 1.5mm !important; }
+        .thermal-receipt .py-1\.5 > .flex { gap: 1mm !important; }
+        .thermal-receipt .bg-orange-50 { background: transparent !important; }
+        .thermal-receipt .py-1\.5 { border-bottom: 0.5px dashed #999 !important; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
   const renderModal = () => `
     <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
       <div class="bg-slate-100 rounded-3xl p-6 max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl animate-scale-up">
@@ -195,8 +261,8 @@ export function openReceiptModal(order) {
               🧾
             </div>
             <div>
-              <h3 class="font-bold text-slate-900">Order Printer Preview</h3>
-              <p class="text-xs text-slate-500">Ticket ${order.id}</p>
+              <h3 class="font-bold text-slate-900">Receipt</h3>
+              <p class="text-xs text-slate-500">Order ${order.id}</p>
             </div>
           </div>
           <button id="close-receipt-btn" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center text-slate-500 transition">✕</button>
@@ -218,12 +284,16 @@ export function openReceiptModal(order) {
         </div>
 
         <!-- Actions -->
-        <div class="pt-4 border-t border-slate-200 flex gap-3">
-          <button id="print-now-btn" class="flex-1 h-12 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-orange-500/25">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-            Print Ticket
+        <div class="pt-4 border-t border-slate-200 flex gap-2">
+          <button id="print-now-btn" class="flex-1 h-11 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs flex items-center justify-center gap-2 transition shadow-lg shadow-orange-500/25">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            🖨️ Print (80mm)
           </button>
-          <button id="done-receipt-btn" class="h-12 px-6 rounded-2xl bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 transition">
+          <button id="download-jpg-btn" class="flex-1 h-11 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-2 transition shadow-lg">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+            📥 Save as JPG
+          </button>
+          <button id="done-receipt-btn" class="h-11 px-4 rounded-2xl bg-white border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition">
             Done
           </button>
         </div>
@@ -250,8 +320,40 @@ export function openReceiptModal(order) {
       attachListeners();
     });
 
+    // Print (80mm thermal)
     document.getElementById('print-now-btn')?.addEventListener('click', () => {
       window.print();
+    });
+
+    // Download as JPG
+    document.getElementById('download-jpg-btn')?.addEventListener('click', async () => {
+      const area = document.getElementById('printable-receipt-area');
+      if (!area || typeof html2canvas === 'undefined') {
+        alert('JPG export not available. Please try again.');
+        return;
+      }
+      const btn = document.getElementById('download-jpg-btn');
+      const origText = btn.innerHTML;
+      btn.innerHTML = '<span class="animate-pulse">Generating JPG...</span>';
+      btn.disabled = true;
+      try {
+        const canvas = await html2canvas(area.querySelector('.thermal-receipt') || area, {
+          scale: 3,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+        });
+        const link = document.createElement('a');
+        link.download = `BoliFlow_Receipt_${order.id || Date.now()}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.95);
+        link.click();
+      } catch (err) {
+        console.error('[Receipt] JPG export failed:', err);
+        alert('Failed to generate JPG. Please try again.');
+      } finally {
+        btn.innerHTML = origText;
+        btn.disabled = false;
+      }
     });
   };
 

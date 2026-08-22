@@ -2,6 +2,7 @@
 // Hidden page at /admin/system for operational monitoring
 
 import { api } from '../api-client.js';
+import { toast } from '../toast.js';
 
 export async function renderAdminDashboard(container) {
   container.innerHTML = `
@@ -10,11 +11,16 @@ export async function renderAdminDashboard(container) {
         <div class="flex items-center justify-between mb-6">
           <div>
             <h1 class="text-2xl font-black text-slate-900">System Health</h1>
-            <p class="text-sm text-slate-500 mt-1">BoliFlow RC1 — Operational Dashboard</p>
+            <p class="text-sm text-slate-500 mt-1">BoliFlow Operational Dashboard & Service Diagnostics</p>
           </div>
-          <button id="refresh-health" class="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm rounded-xl transition">
-            Refresh
-          </button>
+          <div class="flex items-center gap-2">
+            <button id="send-test-email-btn" class="h-10 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-sm rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+              <span>✉️</span> Test Mailgun Email
+            </button>
+            <button id="refresh-health" class="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm rounded-xl transition cursor-pointer">
+              Refresh
+            </button>
+          </div>
         </div>
 
         <div id="health-overall" class="mb-6"></div>
@@ -113,5 +119,37 @@ export async function renderAdminDashboard(container) {
   };
 
   document.getElementById('refresh-health')?.addEventListener('click', loadHealth);
+
+  document.getElementById('send-test-email-btn')?.addEventListener('click', async () => {
+    const targetEmail = prompt('Enter recipient email address for Mailgun test:', 'admin@demo.com');
+    if (!targetEmail) return;
+
+    const btn = document.getElementById('send-test-email-btn');
+    if (btn) {
+      btn.textContent = '⏳ Sending...';
+      btn.disabled = true;
+    }
+
+    try {
+      const res = await api.request('/admin/test-email', {
+        method: 'POST',
+        body: JSON.stringify({ to: targetEmail.trim() }),
+      });
+
+      if (res && res.success) {
+        toast.success(`Mailgun test email sent successfully to ${targetEmail}! 🎉`);
+      } else {
+        toast.warning(`Mailgun response: ${res.error || 'Check server logs'}`);
+      }
+    } catch (err) {
+      toast.error(`Test email failed: ${err.message}`);
+    } finally {
+      if (btn) {
+        btn.innerHTML = '<span>✉️</span> Test Mailgun Email';
+        btn.disabled = false;
+      }
+    }
+  });
+
   await loadHealth();
 }

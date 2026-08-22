@@ -1,0 +1,42 @@
+# BoliFlow POS — Local Development Override
+# Automatically loaded by `docker compose up` (alongside docker-compose.yml)
+#
+# Differences from production:
+#   - No Caddy (use localhost ports directly)
+#   - Frontend on :8080, API on :3000
+#   - Database exposed on :5432
+#   - MinIO console exposed on :9001
+#   - Backup/Monitoring excluded
+
+services:
+
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  api:
+    environment:
+      DATABASE_URL: postgresql://boliflow:boliflow_dev_2026@postgres:5432/boliflow?schema=public
+    ports:
+      - "3000:3000"
+
+  frontend:
+    ports:
+      - "8080:80"
+
+  # Remove services not needed for local testing
+  caddy:
+    profiles:
+      - production
+
+  backup:
+    profiles:
+      - production
+
+  uptime-kuma:
+    profiles:
+      - production

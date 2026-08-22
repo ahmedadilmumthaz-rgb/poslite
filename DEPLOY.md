@@ -630,8 +630,8 @@ server {
     ssl_certificate /etc/letsencrypt/live/app.l.boliflow.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/app.l.boliflow.com/privkey.pem;
 
-    # Frontend files (index.html, js/, css/, src/ are in project root)
-    root /opt/boliflow;
+    # Frontend files (Vite build output)
+    root /opt/boliflow/dist;
     index index.html;
 
     # ── Proxy API requests to backend ──
@@ -662,8 +662,8 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    # Cache static assets
-    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
+    # Cache Vite hashed assets (long cache, content-hashed filenames)
+    location /assets/ {
         expires 1y;
         add_header Cache-Control "public, immutable";
     }
@@ -1086,6 +1086,8 @@ Email:    admin@demo.com
 Password: password123
 ```
 
+> **Invite-Only System:** Public registration is disabled. New users are added via the Tenant Management screen → "Invite User ✉️" button. The admin sends an invite email, and the user creates their account through the invite link. The demo account above is pre-seeded and bypasses the invite flow.
+
 ---
 
 # Quick Deploy
@@ -1185,3 +1187,18 @@ curl -s https://api.l.boliflow.com/admin/system/quick
 ---
 
 **Next:** After deployment, run the 3 test scripts and find 1 pilot café for beta testing.
+
+---
+
+## Post-Deployment: Invite Team Members
+
+After deploying, invite your first team member:
+
+1. Open `https://app.l.boliflow.com`
+2. Log in with `admin@demo.com` / `password123`
+3. Navigate to **Tenants (SaaS)** in the sidebar
+4. Click **"Invite User ✉️"** on the tenant row
+5. Enter the team member's email, name, and role
+6. They receive an email with a link to create their account
+
+**Note:** Public registration (`/api/auth/register`) is disabled. All user accounts must be created through the invite system. The landing page shows marketing content with a "Sign In" button — no signup form.

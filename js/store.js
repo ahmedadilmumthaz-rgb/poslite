@@ -13,6 +13,7 @@ const LS = {
   CART: 'bolipos_cart_v1',
   OUTLETS: 'bolipos_outlets_v1',
   TENANTS: 'bolipos_tenants_v1',
+  MODIFIER_GROUPS: 'bolipos_modgroups_v1',
 };
 
 class Store {
@@ -28,7 +29,7 @@ class Store {
     this.customers = this.lsLoad(LS.CUSTOMERS, INITIAL_CUSTOMERS);
     this.outlets = this.lsLoad(LS.OUTLETS, INITIAL_OUTLETS);
     this.tenants = this.lsLoad(LS.TENANTS, INITIAL_TENANTS);
-    this.modifierGroups = MODIFIER_GROUPS;
+    this.modifierGroups = this.lsLoad(LS.MODIFIER_GROUPS, MODIFIER_GROUPS);
     this.orders = this.lsLoad(LS.ORDERS, []);
     this.settings = this.lsLoad(LS.SETTINGS, INITIAL_SETTINGS);
     this.closings = this.lsLoad(LS.CLOSINGS, []);
@@ -112,18 +113,19 @@ class Store {
         api.getOrders().catch(() => null),
       ]);
 
-      if (products && Array.isArray(products)) {
+      if (products && Array.isArray(products) && products.length > 0) {
         this.products = products.map(p => ({
           id: p.id, name: p.name, description: p.description || '',
           price: parseFloat(p.price), category: p.category?.name || p.categoryId || 'Uncategorized',
           categoryId: p.categoryId, sku: p.sku || '', unit: p.unit || 'piece',
-          image: p.image || '', isSignature: p.isSignature || false, active: p.active !== false, modifiers: [],
+          image: p.image || '', isSignature: p.isSignature || false, active: p.active !== false,
+          modifierGroupIds: p.modifierGroupIds || [],
         }));
         this.lsSave(LS.PRODUCTS, this.products);
         await this.saveToDB('products', this.products);
       }
 
-      if (categories && Array.isArray(categories)) {
+      if (categories && Array.isArray(categories) && categories.length > 0) {
         this.categories = categories.map(c => ({
           id: c.id, name: c.name, icon: c.icon || 'sparkles',
           badgeColor: c.badgeColor || 'bg-slate-100 text-slate-800', sortOrder: c.sortOrder || 0,
@@ -132,7 +134,7 @@ class Store {
         await this.saveToDB('categories', this.categories);
       }
 
-      if (customers && Array.isArray(customers)) {
+      if (customers && Array.isArray(customers) && customers.length > 0) {
         this.customers = customers.map(c => ({
           id: c.id, name: c.name, phone: c.phone || '', email: c.email || '',
         }));
@@ -145,11 +147,17 @@ class Store {
           id: o.id, orderNo: o.orderNo, timestamp: o.createdAt,
           orderType: o.orderType, customerName: o.customer?.name || '',
           customerPhone: o.customer?.phone || '',
-          items: (o.items || []).map(i => ({
-            name: i.product?.name || 'Item', qty: i.quantity,
-            price: parseFloat(i.price), total: parseFloat(i.total),
-            modifiers: i.modifiers ? JSON.parse(i.modifiers) : [],
-          })),
+          items: (o.items || []).map(i => {
+            let mods = i.modifiers;
+            if (typeof mods === 'string') {
+              try { mods = JSON.parse(mods); } catch { mods = []; }
+            }
+            return {
+              name: i.product?.name || 'Item', qty: i.quantity,
+              price: parseFloat(i.price), total: parseFloat(i.total),
+              modifiers: Array.isArray(mods) ? mods : [],
+            };
+          }),
           subtotal: parseFloat(o.subtotal), discount: parseFloat(o.discount),
           tax: parseFloat(o.tax), total: parseFloat(o.total),
           paymentMethod: (o.payments?.[0]?.method || 'CASH').toLowerCase(),
@@ -329,46 +337,51 @@ class Store {
     const orderEntry = { ...fullOrder, id: fullOrder.id || `local_${Date.now()}` };
     await this.saveToDB('orders', [orderEntry, ...this.orders]);
 
+    // Helper to format order payload for API / offline sync queue
+    const cartCalc = this.getCartCalculations();
+    const mapPayMethod = (m) => {
+      const u = String(m || 'CASH').toUpperCase();
+      if (u === 'QR') return 'QR_PAY';
+      return u;
+    };
+    
+    const apiPayload = {
+      outletId: fullOrder.outletId,
+      orderType: fullOrder.orderType,
+      notes: fullOrder.pickupNotes || fullOrder.notes || '',
+      customerId: fullOrder.customerId || undefined,
+      items: this.cart.items.map(ci => {
+        const product = this.products.find(p => p.id === ci.productId);
+        const modTotal = (ci.selectedModifiers || []).reduce((s, m) => s + (parseFloat(m.price) || 0), 0);
+        return {
+          productId: ci.productId,
+          name: product ? product.name : 'Menu Item',
+          quantity: ci.qty,
+          price: Math.round(((product ? product.price : 0) + modTotal) * 100) / 100,
+          modifiers: ci.selectedModifiers || [],
+          notes: ci.prepNotes || undefined,
+        };
+      }),
+      payments: fullOrder.payments || [
+        { method: mapPayMethod(fullOrder.paymentMethod), amount: fullOrder.total || cartCalc.grandTotal }
+      ],
+    };
+
     // Try API
     let serverOrder = null;
     if (api.getToken() && api.isOnline()) {
       try {
-        const cartCalc = this.getCartCalculations();
-        serverOrder = await api.createOrder({
-          outletId: fullOrder.outletId,
-          orderType: fullOrder.orderType,
-          notes: fullOrder.pickupNotes || fullOrder.notes || '',
-          customerId: fullOrder.customerId || undefined,
-          items: this.cart.items.map(ci => {
-            const product = this.products.find(p => p.id === ci.productId);
-            const modTotal = (ci.selectedModifiers || []).reduce((s, m) => s + (parseFloat(m.price) || 0), 0);
-            return {
-              productId: ci.productId, quantity: ci.qty,
-              price: Math.round(((product ? product.price : 0) + modTotal) * 100) / 100,
-              modifiers: ci.selectedModifiers ? JSON.stringify(ci.selectedModifiers) : undefined,
-              notes: ci.prepNotes || undefined,
-            };
-          }),
-          payments: [{ method: (fullOrder.paymentMethod || 'cash').toUpperCase(), amount: fullOrder.total || cartCalc.grandTotal }],
-        });
+        serverOrder = await api.createOrder(apiPayload);
         fullOrder.id = serverOrder.id;
         fullOrder.orderNo = serverOrder.orderNo;
         fullOrder.status = serverOrder.status;
         fullOrder.timestamp = serverOrder.createdAt;
       } catch (err) {
         console.warn('[Store] API order failed, queued for sync:', err.message);
-        await offlineDB.queueAction('CREATE_ORDER', {
-          outletId: fullOrder.outletId, orderType: fullOrder.orderType,
-          items: this.cart.items.map(ci => ({ productId: ci.productId, quantity: ci.qty, price: ci.price || 0 })),
-          payments: [{ method: (fullOrder.paymentMethod || 'cash').toUpperCase(), amount: fullOrder.total }],
-        });
+        await offlineDB.queueAction('CREATE_ORDER', apiPayload);
       }
     } else {
-      await offlineDB.queueAction('CREATE_ORDER', {
-        outletId: fullOrder.outletId, orderType: fullOrder.orderType,
-        items: this.cart.items.map(ci => ({ productId: ci.productId, quantity: ci.qty, price: ci.price || 0 })),
-        payments: [{ method: (fullOrder.paymentMethod || 'cash').toUpperCase(), amount: fullOrder.total }],
-      });
+      await offlineDB.queueAction('CREATE_ORDER', apiPayload);
     }
 
     this.orders.unshift(fullOrder);
@@ -427,6 +440,7 @@ class Store {
           price: newProduct.price, categoryId: newProduct.categoryId || undefined,
           sku: newProduct.sku || undefined, unit: newProduct.unit || 'piece',
           image: newProduct.image, isSignature: newProduct.isSignature || false,
+          modifierGroupIds: newProduct.modifierGroupIds || [],
         });
         newProduct.id = apiProduct.id;
       } catch (err) {
@@ -594,6 +608,68 @@ class Store {
     this.notify();
   }
 
+  // ── MODIFIER GROUPS CRUD ──
+
+  addModifierGroup(groupData) {
+    const newGroup = {
+      id: `group-${Date.now()}`,
+      type: 'single',
+      options: [],
+      ...groupData,
+    };
+    this.modifierGroups.push(newGroup);
+    this.lsSave(LS.MODIFIER_GROUPS, this.modifierGroups);
+    this.notify();
+    return newGroup;
+  }
+
+  updateModifierGroup(groupId, updatedData) {
+    const idx = this.modifierGroups.findIndex(g => g.id === groupId);
+    if (idx === -1) return;
+    this.modifierGroups[idx] = { ...this.modifierGroups[idx], ...updatedData };
+    this.lsSave(LS.MODIFIER_GROUPS, this.modifierGroups);
+    this.notify();
+  }
+
+  removeModifierGroup(groupId) {
+    this.modifierGroups = this.modifierGroups.filter(g => g.id !== groupId);
+    this.lsSave(LS.MODIFIER_GROUPS, this.modifierGroups);
+    this.notify();
+  }
+
+  // ── OUTLETS CRUD ──
+
+  addOutlet(outletData) {
+    const newOutlet = {
+      id: `outlet-${Date.now()}`,
+      status: 'ACTIVE',
+      ...outletData,
+    };
+    this.outlets.push(newOutlet);
+    this.lsSave(LS.OUTLETS, this.outlets);
+    this.notify();
+    return newOutlet;
+  }
+
+  updateOutlet(outletId, updatedData) {
+    const idx = this.outlets.findIndex(o => o.id === outletId);
+    if (idx === -1) return;
+    this.outlets[idx] = { ...this.outlets[idx], ...updatedData };
+    this.lsSave(LS.OUTLETS, this.outlets);
+    this.notify();
+  }
+
+  removeOutlet(outletId) {
+    if (this.outlets.length <= 1) return;
+    this.outlets = this.outlets.filter(o => o.id !== outletId);
+    if (this.settings.activeOutletId === outletId) {
+      this.settings.activeOutletId = this.outlets[0]?.id || '';
+      this.lsSave(LS.SETTINGS, this.settings);
+    }
+    this.lsSave(LS.OUTLETS, this.outlets);
+    this.notify();
+  }
+
   // ── TENANTS ──
 
   addTenant(tenantData) {
@@ -606,6 +682,12 @@ class Store {
     this.lsSave(LS.TENANTS, this.tenants);
     this.notify();
     return newTenant;
+  }
+
+  setTenants(tenants) {
+    this.tenants = tenants;
+    this.lsSave(LS.TENANTS, this.tenants);
+    this.notify();
   }
 
   updateTenant(tenantId, updatedData) {

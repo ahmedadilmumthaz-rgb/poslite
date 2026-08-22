@@ -7,8 +7,8 @@ import { bus, EVENTS } from '../../src/core/events.js';
 import { openBoliModal, closeBoliModal } from '../../src/ui/modal.js';
 import { BoliInput } from '../../src/ui/input.js';
 import { BoliButton } from '../../src/ui/button.js';
-import { BoliProductCard, BoliProductGrid } from '../../src/modules/pos/product-card.js';
-import { BoliCategoryPill } from '../../src/modules/pos/category-pill.js';
+import { BoliProductCard } from '../../src/modules/pos/product-card.js';
+import { BoliCategoryPill, BoliCategoryPillRow } from '../../src/modules/pos/category-pill.js';
 import { BoliPaymentMethodGrid } from '../../src/modules/pos/payment-method.js';
 import { BoliOrderSummary, BoliDiscountPicker, BoliOrderModeIndicator } from '../../src/modules/pos/order-summary.js';
 import { BoliCustomerSelector, BoliCustomerPhone } from '../../src/modules/pos/customer-selector.js';
@@ -44,9 +44,7 @@ export function renderPosComponent(container) {
   });
 
   // Category pills
-  const categoryPillsHtml = categories.map(cat => {
-    return BoliCategoryPill({ category: cat, isActive: activeCategoryId === cat.id });
-  }).join('');
+  const categoryPillsHtml = BoliCategoryPillRow({ categories, activeId: activeCategoryId });
 
   // Order type buttons (using BoliDesign patterns)
   const orderTypes = [
@@ -73,7 +71,8 @@ export function renderPosComponent(container) {
     const cartCount = cartItems
       .filter(i => i.productId === product.id)
       .reduce((sum, i) => sum + i.qty, 0);
-    return BoliProductCard({ product, currencySymbol: symbol, cartCount });
+    const customizable = getProductModifierGroups(product).length > 0;
+    return BoliProductCard({ product, currencySymbol: symbol, cartCount, customizable });
   }).join('') : `
     <div class="col-span-full py-16 text-center bg-white rounded-3xl border border-slate-100 p-8">
       <div class="w-16 h-16 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center mx-auto text-2xl mb-3">🔍</div>
@@ -158,7 +157,7 @@ export function renderPosComponent(container) {
       <div class="flex gap-5 mt-5">
         <!-- Product Grid -->
         <div class="flex-1">
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 pb-12">
+          <div class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 pb-20 lg:pb-12">
             ${productsGridHtml}
           </div>
         </div>
@@ -170,10 +169,35 @@ export function renderPosComponent(container) {
           </div>
         ` : ''}
       </div>
+
+      <!-- FLOATING MOBILE CART BAR -->
+      ${cartItems.length > 0 ? `
+        <div class="lg:hidden fixed bottom-4 left-4 right-4 z-40 bg-slate-900 text-white rounded-3xl p-4 shadow-2xl flex items-center justify-between border border-slate-800">
+          <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-2xl bg-orange-500 flex items-center justify-center font-black text-sm text-white shadow-lg shadow-orange-500/30">
+              ${cartItems.reduce((s, i) => s + i.qty, 0)}
+            </span>
+            <div>
+              <div class="font-extrabold text-sm text-white">${formatCurrency(store.getCartCalculations().grandTotal, symbol)}</div>
+              <div class="text-[10px] text-slate-400 font-bold">${cartItems.length} item(s) selected</div>
+            </div>
+          </div>
+          <button id="mobile-toggle-cart-btn" class="h-11 px-5 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-extrabold text-xs transition flex items-center gap-2 shadow-lg shadow-orange-500/25">
+            <span>View Order 🛒</span>
+          </button>
+        </div>
+      ` : ''}
     </section>
   `;
 
   // === Event Listeners ===
+
+  document.getElementById('mobile-toggle-cart-btn')?.addEventListener('click', () => {
+    const cartContainer = document.getElementById('cart-sidebar-container');
+    if (cartContainer) {
+      cartContainer.style.display = cartContainer.style.display === 'none' ? 'block' : 'none';
+    }
+  });
 
   // Search input
   document.getElementById('pos-search-input')?.addEventListener('input', (e) => {
@@ -229,9 +253,16 @@ export function renderPosComponent(container) {
   });
 }
 
+function getProductModifierGroups(product) {
+  const allModifierGroups = store.modifierGroups || [];
+  if (!product.modifierGroupIds || product.modifierGroupIds.length === 0) return [];
+  return allModifierGroups.filter(g => product.modifierGroupIds.includes(g.id));
+}
+
 function openModifierModal(product) {
   const symbol = store.settings.currencySymbol || '$';
-  const modifierGroups = store.modifierGroups || [];
+  // Only show the modifier groups assigned to this product
+  const modifierGroups = getProductModifierGroups(product);
   const selectedModifiersMap = new Map();
   let prepNotesText = '';
 

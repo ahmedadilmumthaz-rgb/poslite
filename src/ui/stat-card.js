@@ -32,24 +32,12 @@ export function BoliStatCard({ label = '', value = '', subtext = '', icon = '', 
 }
 
 /**
- * Renders a compact stat card (smaller, for inline use).
- */
-export function BoliStatCompact({ label = '', value = '', color = 'text-slate-900', className = '' }) {
-  return `
-    <div class="text-center ${className}">
-      <div class="text-[11px] font-bold uppercase text-slate-400 tracking-wider">${label}</div>
-      <div class="text-xl font-extrabold ${color} mt-1">${value}</div>
-    </div>
-  `;
-}
-
-/**
  * Renders a stat card group (multiple stats in a row).
  */
 export function BoliStatGroup({ stats = [], className = '' }) {
   const statsHtml = stats.map(stat => BoliStatCard(stat)).join('');
   return `
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-${stats.length} gap-5 ${className}">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 ${className}">
       ${statsHtml}
     </div>
   `;

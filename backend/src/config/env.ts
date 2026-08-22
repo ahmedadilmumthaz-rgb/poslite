@@ -16,6 +16,10 @@ const envSchema = z.object({
   MAILGUN_DOMAIN: z.string().optional(),
   MAILGUN_FROM_NAME: z.string().default('BoliFlow'),
   MAILGUN_FROM_EMAIL: z.string().default('noreply@boliflow.com'),
+  // SaaS Super Admin Credentials (from .env)
+  SUPER_ADMIN_EMAIL: z.string().email().optional(),
+  SUPER_ADMIN_PASSWORD: z.string().min(6).optional(),
+  SUPER_ADMIN_NAME: z.string().default('Platform Super Admin'),
   // Legacy optional
   REDIS_URL: z.string().optional(),
   MINIO_ENDPOINT: z.string().optional(),

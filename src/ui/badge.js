@@ -24,18 +24,6 @@ export function BoliBadge({ label = '', variant = 'neutral', icon = '', pulse = 
 }
 
 /**
- * Renders a status dot badge (small colored dot + text).
- */
-export function BoliStatusDot({ label = '', color = 'bg-slate-400', className = '' }) {
-  return `
-    <span class="inline-flex items-center gap-1.5 text-xs font-semibold ${className}">
-      <span class="w-2 h-2 rounded-full ${color}"></span>
-      ${label}
-    </span>
-  `;
-}
-
-/**
  * Renders a pill badge with count.
  */
 export function BoliCountBadge({ count = 0, variant = 'primary', className = '' }) {

@@ -141,7 +141,7 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
       const categoryMap = Object.fromEntries(categories.map(c => [c.name, c.id]));
 
       const defaultProducts = [
-        { name: 'Coffee', categoryId: categoryMap['Drinks'], price: 3.50, sku: 'DRK-001' },
+        { name: 'Coffee', categoryId: categoryMap['Drinks'], price: 3.50, sku: 'DRK-001', modifierGroupIds: ['group-milk', 'group-syrup', 'group-shots', 'group-prep'] },
         { name: 'Tea', categoryId: categoryMap['Drinks'], price: 2.50, sku: 'DRK-002' },
         { name: 'Water', categoryId: categoryMap['Drinks'], price: 1.00, sku: 'DRK-003' },
         { name: 'Sandwich', categoryId: categoryMap['Food'], price: 5.00, sku: 'FOD-001' },

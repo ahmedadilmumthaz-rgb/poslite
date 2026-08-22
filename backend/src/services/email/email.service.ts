@@ -161,7 +161,7 @@ export class EmailService {
             <h2 style="color:#0f172a;font-size:18px;font-weight:700;margin:0 0 8px;">Your store is ready 🎉</h2>
             <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 16px;">
               Hi ${userName},<br><br>
-              <strong>${tenantName}</strong> has been created on BoliFlow POS. You're on a <strong>14-day free trial</strong> with full access to all features.
+              <strong>${tenantName}</strong> has been created on BoliFlow POS. You're on a <strong>30-day free trial</strong> with full access to all features.
             </p>
             <div style="background:#f8fafc;border-radius:12px;padding:20px;margin:0 0 24px;">
               <p style="color:#334155;font-size:13px;font-weight:600;margin:0 0 8px;">Quick Start:</p>
@@ -234,6 +234,7 @@ export class EmailService {
   }
 
   async sendInvoice(to: string, invoiceData: {
+    tenantId?: string;
     tenantName: string;
     fromName: string;
     fromEmail: string;
@@ -299,7 +300,7 @@ export class EmailService {
       </html>
     `;
 
-    return this.sendTenantEmail(invoiceData.fromEmail ? '' : '', {
+    return this.sendTenantEmail(invoiceData.tenantId || '', {
       from: { name: invoiceData.fromName, email: invoiceData.fromEmail },
       to: [{ email: to }],
       subject: `Invoice ${invoiceData.invoiceNo} from ${invoiceData.tenantName}`,
@@ -308,6 +309,7 @@ export class EmailService {
   }
 
   async sendReceipt(to: string, receiptData: {
+    tenantId?: string;
     tenantName: string;
     fromName: string;
     fromEmail: string;
@@ -357,7 +359,7 @@ export class EmailService {
       </html>
     `;
 
-    return this.sendTenantEmail('', {
+    return this.sendTenantEmail(receiptData.tenantId || '', {
       from: { name: receiptData.fromName, email: receiptData.fromEmail },
       to: [{ email: to }],
       subject: `Receipt ${receiptData.orderNo} — ${receiptData.tenantName}`,
@@ -398,6 +400,382 @@ export class EmailService {
       to: [{ email: to }],
       subject: `Security Alert: ${action}`,
       html,
+    });
+  }
+
+  async sendTeamInvite(to: string, inviteeName: string, tenantName: string, inviteToken: string, role: string) {
+    const inviteUrl = `${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/accept-invite?token=${inviteToken}`;
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:'Inter',Arial,sans-serif;">
+        <div style="max-width:480px;margin:40px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+          <div style="background:linear-gradient(135deg,#f97316,#f59e0b);padding:32px;text-align:center;">
+            <div style="width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#fff;">B</div>
+            <h1 style="color:#fff;font-size:20px;font-weight:800;margin:12px 0 0;">You're Invited!</h1>
+          </div>
+          <div style="padding:32px;">
+            <h2 style="color:#0f172a;font-size:18px;font-weight:700;margin:0 0 8px;">Join ${tenantName}</h2>
+            <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 24px;">
+              Hi ${inviteeName},<br><br>
+              You've been invited to join <strong>${tenantName}</strong> on BoliFlow POS as a <strong>${role}</strong>. Click the button below to create your account and get started. This invite expires in 7 days.
+            </p>
+            <a href="${inviteUrl}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;margin:0 0 24px;">
+              Accept Invite & Create Account
+            </a>
+            <p style="color:#94a3b8;font-size:12px;line-height:1.5;margin:0;">
+              If you weren't expecting this invite, you can safely ignore this email.
+            </p>
+          </div>
+          <div style="padding:16px 32px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="color:#94a3b8;font-size:11px;margin:0;">Powered by BoliFlow SaaS POS</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      to: [{ email: to }],
+      subject: `You're invited to join ${tenantName} on BoliFlow`,
+      html,
+      text: `Hi ${inviteeName}, you've been invited to join ${tenantName} on BoliFlow as a ${role}. Accept here: ${inviteUrl} (expires in 7 days)`,
+    });
+  }
+
+  async sendAccessRequestReceived(to: string, name: string, businessName: string) {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:'Inter',Arial,sans-serif;">
+        <div style="max-width:480px;margin:40px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+          <div style="background:linear-gradient(135deg,#f97316,#f59e0b);padding:32px;text-align:center;">
+            <div style="width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#fff;">B</div>
+            <h1 style="color:#fff;font-size:20px;font-weight:800;margin:12px 0 0;">Request Received</h1>
+          </div>
+          <div style="padding:32px;">
+            <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 24px;">
+              Hi ${name},<br><br>
+              We've received your request to access BoliFlow for <strong>${businessName}</strong>. Our team will review it shortly and send you a sign-up link once approved.
+            </p>
+          </div>
+          <div style="padding:16px 32px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="color:#94a3b8;font-size:11px;margin:0;">Powered by BoliFlow SaaS POS</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      to: [{ email: to }],
+      subject: 'Your BoliFlow access request has been received',
+      html,
+    });
+  }
+
+  async sendAccessApproved(to: string, name: string, businessName: string, inviteToken: string) {
+    const inviteUrl = `${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/accept-invite?token=${inviteToken}`;
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:'Inter',Arial,sans-serif;">
+        <div style="max-width:480px;margin:40px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+          <div style="background:linear-gradient(135deg,#f97316,#f59e0b);padding:32px;text-align:center;">
+            <div style="width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#fff;">B</div>
+            <h1 style="color:#fff;font-size:20px;font-weight:800;margin:12px 0 0;">Access Approved!</h1>
+          </div>
+          <div style="padding:32px;">
+            <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 24px;">
+              Hi ${name},<br><br>
+              Your request for <strong>${businessName}</strong> has been approved. Click the button below to create your account as the store manager. This link expires in 7 days.
+            </p>
+            <a href="${inviteUrl}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;margin:0 0 24px;">
+              Create Your Account →
+            </a>
+          </div>
+          <div style="padding:16px 32px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="color:#94a3b8;font-size:11px;margin:0;">Powered by BoliFlow SaaS POS</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      to: [{ email: to }],
+      subject: `${businessName} is ready — create your BoliFlow account`,
+      html,
+      text: `Hi ${name}, your access request for ${businessName} was approved. Create your account here: ${inviteUrl} (expires in 7 days)`,
+    });
+  }
+
+  async sendInactivityWarning(to: string, name: string, businessName: string, days: number) {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:'Inter',Arial,sans-serif;">
+        <div style="max-width:480px;margin:40px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+          <div style="background:linear-gradient(135deg,#f59e0b,#ef4444);padding:32px;text-align:center;">
+            <div style="font-size:36px;margin:0 0 8px;">⏰</div>
+            <h1 style="color:#fff;font-size:20px;font-weight:800;margin:0;">Account Inactive</h1>
+          </div>
+          <div style="padding:32px;">
+            <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 24px;">
+              Hi ${name},<br><br>
+              <strong>${businessName}</strong> has been inactive for ${days} days. If there is no activity within the next ${days === 15 ? 5 : 5} days, your account will be automatically suspended.
+            </p>
+            <a href="${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+              Sign In to Keep Your Account Active
+            </a>
+          </div>
+          <div style="padding:16px 32px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="color:#94a3b8;font-size:11px;margin:0;">Powered by BoliFlow SaaS POS</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      to: [{ email: to }],
+      subject: `${businessName} will be suspended soon`,
+      html,
+    });
+  }
+
+  async sendAccountSuspended(to: string, name: string, businessName: string) {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:'Inter',Arial,sans-serif;">
+        <div style="max-width:480px;margin:40px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+          <div style="background:linear-gradient(135deg,#ef4444,#b91c1c);padding:32px;text-align:center;">
+            <div style="font-size:36px;margin:0 0 8px;">⚠️</div>
+            <h1 style="color:#fff;font-size:20px;font-weight:800;margin:0;">Account Suspended</h1>
+          </div>
+          <div style="padding:32px;">
+            <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 24px;">
+              Hi ${name},<br><br>
+              <strong>${businessName}</strong> has been suspended due to inactivity. Contact support to reactivate your account.
+            </p>
+          </div>
+          <div style="padding:16px 32px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="color:#94a3b8;font-size:11px;margin:0;">Powered by BoliFlow SaaS POS</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      to: [{ email: to }],
+      subject: `${businessName} has been suspended`,
+      html,
+    });
+  }
+
+  async sendDailyZReport(
+    to: string,
+    ownerName: string,
+    report: {
+      reportId: string;
+      timestamp: string;
+      shopName: string;
+      counterName?: string;
+      cashierName?: string;
+      currencySymbol?: string;
+      totalRevenue: number;
+      totalGross?: number;
+      totalDiscount?: number;
+      totalTax?: number;
+      netSales?: number;
+      orderCount: number;
+      cashExpected: number;
+      cashCounted: number;
+      variance: number;
+      paymentBreakdown?: { method: string; total: number; count?: number }[];
+      productsSold?: { name: string; qty: number; revenue: number }[];
+      revenueByType?: { orderType: string; revenue: number }[];
+      notes?: string;
+    }
+  ) {
+    const symbol = report.currencySymbol || '$';
+    const reportDate = new Date(report.timestamp || Date.now()).toLocaleDateString('en-US', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+    const reportTime = new Date(report.timestamp || Date.now()).toLocaleTimeString();
+    const isMatched = Math.abs(report.variance) < 0.01;
+    const varianceColor = isMatched ? '#059669' : report.variance > 0 ? '#2563eb' : '#dc2626';
+    const varianceText = isMatched
+      ? '✓ Exact Match'
+      : `${report.variance > 0 ? '+' : ''}${symbol}${report.variance.toFixed(2)}`;
+
+    // Format products sold table rows
+    const productsHtml = (report.productsSold && report.productsSold.length > 0)
+      ? report.productsSold.map((p, idx) => `
+        <tr style="border-bottom:1px solid #f1f5f9;font-size:13px;">
+          <td style="padding:10px 8px;font-weight:700;color:#1e293b;">#${idx + 1} ${p.name}</td>
+          <td style="padding:10px 8px;text-align:center;font-weight:700;color:#0f172a;">${p.qty} pcs</td>
+          <td style="padding:10px 8px;text-align:right;font-weight:800;color:#ea580c;">${symbol}${Number(p.revenue).toFixed(2)}</td>
+        </tr>
+      `).join('')
+      : '<tr><td colspan="3" style="padding:16px;text-align:center;color:#94a3b8;font-size:12px;">No individual item breakdown available</td></tr>';
+
+    // Format payment breakdown rows
+    const paymentsHtml = (report.paymentBreakdown && report.paymentBreakdown.length > 0)
+      ? report.paymentBreakdown.map((pm) => `
+        <tr style="border-bottom:1px solid #f1f5f9;font-size:13px;">
+          <td style="padding:8px;font-weight:600;color:#334155;">${pm.method}</td>
+          <td style="padding:8px;text-align:right;font-weight:700;color:#0f172a;">${symbol}${Number(pm.total).toFixed(2)}</td>
+        </tr>
+      `).join('')
+      : `
+        <tr style="border-bottom:1px solid #f1f5f9;font-size:13px;"><td style="padding:8px;color:#64748b;">Cash</td><td style="padding:8px;text-align:right;font-weight:700;">${symbol}${Number(report.cashExpected || 0).toFixed(2)}</td></tr>
+        <tr style="border-bottom:1px solid #f1f5f9;font-size:13px;"><td style="padding:8px;color:#64748b;">Card & QR Pay</td><td style="padding:8px;text-align:right;font-weight:700;">${symbol}${Number((report.totalRevenue || 0) - (report.cashExpected || 0)).toFixed(2)}</td></tr>
+      `;
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Daily Z-Report - ${report.shopName}</title>
+      </head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+        <div style="max-width:600px;margin:32px auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);border:1px solid #e2e8f0;">
+          
+          <!-- BRAND HEADER -->
+          <div style="background:linear-gradient(135deg,#f97316,#ea580c);padding:28px;text-align:center;color:#ffffff;">
+            <div style="font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;opacity:0.9;">DAILY REGISTER CLOSING</div>
+            <h1 style="margin:6px 0 2px;font-size:24px;font-weight:900;color:#ffffff;">${report.shopName}</h1>
+            <div style="font-size:13px;opacity:0.9;">Report ID: <strong>${report.reportId}</strong> • ${reportDate}</div>
+          </div>
+
+          <!-- EXECUTIVE SUMMARY CARDS -->
+          <div style="padding:24px;">
+            <p style="margin:0 0 16px;font-size:14px;color:#64748b;">
+              Hi <strong>${ownerName}</strong>,<br>
+              The register has been closed at <strong>${reportTime}</strong>. Here is your official daily business performance summary:
+            </p>
+
+            <table style="width:100%;border-collapse:separate;border-spacing:8px;margin-bottom:20px;">
+              <tr>
+                <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:14px;text-align:center;width:50%;">
+                  <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#64748b;">Total Revenue</div>
+                  <div style="font-size:22px;font-weight:900;color:#059669;margin-top:4px;">${symbol}${Number(report.totalRevenue).toFixed(2)}</div>
+                  <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Gross: ${symbol}${Number(report.totalGross || report.totalRevenue).toFixed(2)}</div>
+                </td>
+                <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:14px;text-align:center;width:50%;">
+                  <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#64748b;">Completed Orders</div>
+                  <div style="font-size:22px;font-weight:900;color:#0f172a;margin-top:4px;">${report.orderCount}</div>
+                  <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Avg: ${symbol}${(report.orderCount > 0 ? report.totalRevenue / report.orderCount : 0).toFixed(2)} / order</div>
+                </td>
+              </tr>
+            </table>
+
+            <!-- CASH DRAWER RECONCILIATION -->
+            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:16px;padding:18px;margin-bottom:24px;">
+              <div style="font-size:12px;font-weight:800;color:#9a3412;text-transform:uppercase;margin-bottom:10px;">
+                💵 Physical Cash Drawer Reconciliation
+              </div>
+              <table style="width:100%;font-size:13px;border-collapse:collapse;">
+                <tr>
+                  <td style="padding:4px 0;color:#431407;">Expected Cash:</td>
+                  <td style="padding:4px 0;text-align:right;font-weight:700;color:#0f172a;">${symbol}${Number(report.cashExpected).toFixed(2)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 0;color:#431407;">Counted Cash in Drawer:</td>
+                  <td style="padding:4px 0;text-align:right;font-weight:700;color:#0f172a;">${symbol}${Number(report.cashCounted).toFixed(2)}</td>
+                </tr>
+                <tr style="border-top:1px solid #fdba74;">
+                  <td style="padding:8px 0 0;font-weight:800;color:#431407;">Cash Variance (Over/Short):</td>
+                  <td style="padding:8px 0 0;text-align:right;font-weight:900;color:${varianceColor};font-size:14px;">
+                    ${varianceText}
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- PRODUCTS SOLD BREAKDOWN -->
+            <div style="margin-bottom:24px;">
+              <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
+                🏆 Products Sold Breakdown
+              </div>
+              <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+                <thead>
+                  <tr style="background:#f1f5f9;text-align:left;font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;">
+                    <th style="padding:10px 8px;">Product Name</th>
+                    <th style="padding:10px 8px;text-align:center;">Qty Sold</th>
+                    <th style="padding:10px 8px;text-align:right;">Total Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${productsHtml}
+                </tbody>
+              </table>
+            </div>
+
+            <!-- PAYMENT BREAKDOWN & REGISTER DETAILS -->
+            <div style="margin-bottom:24px;">
+              <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:10px;">
+                💳 Payment Method Breakdown
+              </div>
+              <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+                <thead>
+                  <tr style="background:#f1f5f9;text-align:left;font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;">
+                    <th style="padding:8px;">Payment Method</th>
+                    <th style="padding:8px;text-align:right;">Total Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${paymentsHtml}
+                </tbody>
+              </table>
+            </div>
+
+            <!-- REGISTER INFO & NOTES -->
+            <div style="background:#f8fafc;border-radius:12px;padding:14px;font-size:12px;color:#64748b;line-height:1.5;">
+              <div><strong>Counter:</strong> ${report.counterName || 'Express Register 01'}</div>
+              ${report.cashierName ? `<div><strong>Cashier:</strong> ${report.cashierName}</div>` : ''}
+              ${report.notes ? `<div><strong>Closing Notes:</strong> ${report.notes}</div>` : ''}
+            </div>
+
+          </div>
+
+          <!-- FOOTER -->
+          <div style="padding:16px 24px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;">
+            Powered by <strong>BoliFlow SaaS POS</strong> • 100% Free POS for Cafes & Takeouts
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: {
+        name: process.env.MAILGUN_FROM_NAME || 'BoliFlow POS',
+        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com',
+      },
+      to: [{ email: to }],
+      subject: `📊 Daily Z-Report: ${report.shopName} — ${symbol}${Number(report.totalRevenue).toFixed(2)} (${reportDate})`,
+      html,
+      text: `Daily Z-Report for ${report.shopName}\nDate: ${reportDate}\nTotal Revenue: ${symbol}${Number(report.totalRevenue).toFixed(2)}\nTotal Orders: ${report.orderCount}\nVariance: ${varianceText}\nReport ID: ${report.reportId}`,
     });
   }
 }

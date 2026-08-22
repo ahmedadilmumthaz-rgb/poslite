@@ -86,9 +86,12 @@ export function renderCheckoutSidebar(container) {
     <aside class="w-full lg:w-[420px] bg-white border-l border-slate-100 flex flex-col h-full shrink-0 shadow-xl lg:shadow-none">
       <!-- SIDEBAR HEADER -->
       <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-        <div>
-          <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">Current Order</h2>
-          <span class="text-xs font-bold text-orange-600">Mode: ${orderType === 'DINE_IN' ? '🍽️ Dine-In' : orderType === 'DELIVERY' ? '🛵 Delivery' : '🛍️ Takeout'}</span>
+        <div class="flex items-center gap-3">
+          <button id="close-mobile-cart-btn" class="lg:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center text-sm transition shrink-0" title="Close Cart">✕</button>
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">Current Order</h2>
+            <span class="text-xs font-bold text-orange-600">Mode: ${orderType === 'DINE_IN' ? '🍽️ Dine-In' : orderType === 'DELIVERY' ? '🛵 Delivery' : '🛍️ Takeout'}</span>
+          </div>
         </div>
         ${BoliButton({ 
           id: 'clear-cart-btn', 
@@ -142,6 +145,11 @@ export function renderCheckoutSidebar(container) {
   `;
 
   // === Event Listeners ===
+
+  document.getElementById('close-mobile-cart-btn')?.addEventListener('click', () => {
+    const cartContainer = document.getElementById('cart-sidebar-container');
+    if (cartContainer) cartContainer.style.display = 'none';
+  });
 
   document.getElementById('clear-cart-btn')?.addEventListener('click', () => {
     if (store.cart.items.length === 0) return;
@@ -204,12 +212,42 @@ export function renderCheckoutSidebar(container) {
   // Split payment button
   document.getElementById('split-payment-btn')?.addEventListener('click', () => {
     const total = calculations.grandTotal;
+    const customer = store.customers.find(c => c.id === store.cart.customerId) || { name: 'Walk-in Customer' };
     openSplitPaymentModal({
       total,
       symbol,
       onConfirm: (payments) => {
-        // Handle split payment completion
-        console.log('Split payments:', payments);
+        const order = {
+          id: generateOrderId(),
+          timestamp: new Date().toISOString(),
+          orderType: store.cart.orderType || 'TAKEOUT',
+          customerName: customer.name,
+          customerPhone: store.cart.customerPhone || '',
+          items: calculations.items.map(i => ({
+            name: i.product?.name || 'Item',
+            qty: i.qty,
+            price: i.price,
+            total: i.itemTotal,
+            modifiers: i.selectedModifiers || [],
+            prepNotes: i.prepNotes || ''
+          })),
+          subtotal: calculations.subtotal,
+          discount: calculations.discountAmount,
+          tax: calculations.taxAmount,
+          total: calculations.grandTotal,
+          paymentMethod: 'SPLIT',
+          payments: payments,
+          amountTendered: calculations.grandTotal,
+          change: 0,
+          counterName: store.settings.counterName || 'Express Register 01',
+          outletId: store.settings.activeOutletId || 'outlet-1',
+          status: 'NEW'
+        };
+
+        store.completeSale(order);
+        bus.emit(EVENTS.ORDER_CREATED, { order });
+        closeBoliModal();
+        openReceiptModal(order);
       }
     });
   });

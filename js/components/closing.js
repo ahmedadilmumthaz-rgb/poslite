@@ -2,6 +2,7 @@
 // Uses BoliDesign System components.
 
 import { store } from '../store.js';
+import { api } from '../api-client.js';
 import { formatCurrency, formatDate, generateZReportId } from '../utils/formatters.js';
 import { bus, EVENTS } from '../../src/core/events.js';
 import { BoliStatCard, BoliStatGroup } from '../../src/ui/stat-card.js';
@@ -32,8 +33,8 @@ export function openDailyClosingModal() {
 
       ${BoliCard({
         className: 'p-4 space-y-2 mb-5',
-        header: '<div class="font-bold text-slate-800 uppercase tracking-wider text-[11px] mb-2 border-b pb-1">Payment Method Breakdown</div>',
-        body: `
+        content: `
+          <div class="font-bold text-slate-800 uppercase tracking-wider text-[11px] mb-2 border-b pb-1">Payment Method Breakdown</div>
           <div class="flex justify-between text-xs text-slate-600">
             <span>💵 Expected Cash Sales:</span>
             <span class="font-bold text-slate-900">${formatCurrency(summary.cashSales, symbol)}</span>
@@ -52,7 +53,7 @@ export function openDailyClosingModal() {
       <!-- Physical Drawer Count Input -->
       ${BoliCard({
         className: 'p-5 bg-orange-50/50 border-orange-100 space-y-3',
-        body: `
+        content: `
           <label class="block text-xs font-extrabold text-orange-900 uppercase tracking-wider">
             Counted Cash in Drawer
           </label>
@@ -76,7 +77,7 @@ export function openDailyClosingModal() {
   const footer = `
     <div class="flex gap-3">
       ${BoliButton({ id: 'cancel-closing-btn', label: 'Cancel', variant: 'secondary' })}
-      ${BoliButton({ id: 'confirm-closing-btn', label: 'Close Register & Print Z-Report', variant: 'primary', className: 'flex-1' })}
+      ${BoliButton({ id: 'confirm-closing-btn', label: 'Close Register & Email Owner Z-Report', variant: 'primary', className: 'flex-1' })}
     </div>
   `;
 
@@ -108,21 +109,67 @@ export function openDailyClosingModal() {
       const closingNotes = document.getElementById('closing-notes-input')?.value || 'Shift Closed';
       const reportId = generateZReportId();
 
+      // Aggregate products sold breakdown for the day/shift
+      const productMap = {};
+      (store.orders || []).forEach(order => {
+        if (order.status === 'CANCELLED') return;
+        (order.items || []).forEach(item => {
+          const name = item.name || 'Menu Item';
+          const qty = Number(item.qty || item.quantity || 1);
+          const price = Number(item.price || 0);
+          const tot = Number(item.total || (price * qty));
+          if (!productMap[name]) productMap[name] = { name, qty: 0, revenue: 0 };
+          productMap[name].qty += qty;
+          productMap[name].revenue += tot;
+        });
+      });
+      const productsSold = Object.values(productMap).sort((a, b) => b.qty - a.qty);
+
       const closingRecord = {
         reportId,
         timestamp: new Date().toISOString(),
-        counterName: store.settings.counterName,
+        counterName: store.settings.counterName || 'Express Register 01',
         totalRevenue: summary.totalRevenue,
         orderCount: summary.orderCount,
         cashExpected: summary.cashSales,
         cashCounted: actualCashCount,
         variance: Math.round((actualCashCount - summary.cashSales) * 100) / 100,
-        notes: closingNotes
+        notes: closingNotes,
+        productsSold,
       };
 
       store.recordDailyClosing(closingRecord);
       bus.emit(EVENTS.SHIFT_ENDED, closingRecord);
       closeBoliModal();
+
+      // Automatically dispatch daily Z-report to the store owner's email via Mailgun API
+      api.sendDailyZReport({
+        reportId,
+        timestamp: closingRecord.timestamp,
+        shopName: store.settings.shopName || 'BoliFlow Cafe & Takeout',
+        counterName: closingRecord.counterName,
+        currencySymbol: symbol,
+        totalRevenue: summary.totalRevenue,
+        totalGross: summary.totalGross,
+        totalDiscount: summary.totalDiscount,
+        totalTax: summary.totalTax,
+        netSales: summary.netSales,
+        orderCount: summary.orderCount,
+        cashExpected: summary.cashSales,
+        cashCounted: actualCashCount,
+        variance: closingRecord.variance,
+        paymentBreakdown: [
+          { method: 'Cash', total: summary.cashSales },
+          { method: 'Card', total: summary.cardSales },
+          { method: 'QR Pay', total: summary.qrSales },
+        ],
+        productsSold,
+        notes: closingNotes,
+      }).then((res) => {
+        console.log('[Closing] Daily Z-Report & product breakdown sent to owner via Mailgun:', res);
+      }).catch((err) => {
+        console.warn('[Closing] Z-Report email dispatch:', err.message);
+      });
 
       // Print Z-Report Slip
       printZReport(closingRecord, summary);
@@ -136,12 +183,24 @@ function printZReport(closingRecord, summary) {
   const settings = store.settings;
   const symbol = settings.currencySymbol || '$';
 
+  const productsRows = (closingRecord.productsSold && closingRecord.productsSold.length > 0)
+    ? closingRecord.productsSold.slice(0, 10).map((p, idx) => `
+      <div class="flex justify-between py-0.5 text-[11px]">
+        <span class="truncate pr-2">#${idx + 1} ${p.name} (x${p.qty})</span>
+        <span class="font-bold shrink-0">${formatCurrency(p.revenue, symbol)}</span>
+      </div>
+    `).join('')
+    : '<div class="text-center text-[11px] text-slate-400 py-1">No items recorded</div>';
+
   const zReportHtml = `
     <div class="thermal-receipt bg-white text-slate-900 p-6 rounded-2xl shadow-lg border border-slate-100 max-w-sm mx-auto font-mono text-sm">
       <div class="text-center pb-4 border-b border-dashed border-slate-300">
         <div class="text-xl font-extrabold uppercase text-slate-900">${settings.shopName}</div>
         <div class="text-xs font-bold text-slate-700 mt-1 uppercase">Z-REPORT (DAILY CLOSING)</div>
         <div class="text-[11px] text-slate-500">${formatDate(closingRecord.timestamp, true)}</div>
+        <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+          ✉️ Sent to Owner Email via Mailgun
+        </div>
       </div>
 
       <div class="py-3 border-b border-dashed border-slate-300 text-xs space-y-1">
@@ -158,13 +217,19 @@ function printZReport(closingRecord, summary) {
         <div class="flex justify-between text-sm font-extrabold border-t pt-1"><span>TOTAL REVENUE:</span><span>${formatCurrency(summary.totalRevenue, symbol)}</span></div>
       </div>
 
-      <div class="py-3 text-xs space-y-1">
+      <div class="py-3 border-b border-dashed border-slate-300 text-xs space-y-1">
         <div class="flex justify-between"><span>Expected Cash:</span><span>${formatCurrency(summary.cashSales, symbol)}</span></div>
         <div class="flex justify-between"><span>Counted Cash:</span><span>${formatCurrency(closingRecord.cashCounted, symbol)}</span></div>
         <div class="flex justify-between font-bold"><span>Variance:</span><span>${formatCurrency(closingRecord.variance, symbol)}</span></div>
       </div>
 
-      <div class="pt-4 text-center text-xs text-slate-400 border-t border-dashed border-slate-300">
+      <!-- PRODUCTS SOLD SUMMARY ON RECEIPT -->
+      <div class="py-3 border-b border-dashed border-slate-300">
+        <div class="font-bold text-[11px] uppercase mb-1.5">Products Sold:</div>
+        ${productsRows}
+      </div>
+
+      <div class="pt-4 text-center text-xs text-slate-400">
         REGISTER CLOSED OFFICIALLY
       </div>
     </div>

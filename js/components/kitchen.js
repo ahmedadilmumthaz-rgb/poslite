@@ -4,7 +4,7 @@
 import { store } from '../store.js';
 import { formatDate } from '../utils/formatters.js';
 import { bus, EVENTS } from '../../src/core/events.js';
-import { BoliCard, BoliCardHeader } from '../../src/ui/card.js';
+import { BoliCard } from '../../src/ui/card.js';
 import { BoliButton } from '../../src/ui/button.js';
 import { BoliOrderStatusBadge, BoliOrderTypeBadge } from '../../src/modules/pos/order-status-badge.js';
 import { BoliCountBadge } from '../../src/ui/badge.js';

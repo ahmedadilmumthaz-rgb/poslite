@@ -24,7 +24,7 @@ export function BoliTable({ id = 'boli-table', columns = [], rows = [], renderRo
       </td></tr>`;
 
   return `
-    <div id="${id}" class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+    <div id="${id}" class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-x-auto">
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-slate-50 border-b border-slate-100 text-slate-400 uppercase text-[11px] font-bold tracking-wider">

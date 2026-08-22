@@ -190,6 +190,12 @@ class ApiClient {
     });
   }
 
+  async refundOrder(id) {
+    return this.request(`/orders/${id}/refund`, {
+      method: 'POST',
+    });
+  }
+
   // ── Shifts ────────────────────────────────────────────
   async getCurrentShift() {
     return this.request('/shifts/current');
@@ -226,6 +232,39 @@ class ApiClient {
     return this.request('/reports/payment-breakdown');
   }
 
+  async sendDailyZReport(data) {
+    return this.request('/reports/send-z-report', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // ── Auth: Invite & Team ──────────────────────────────
+  async invite(email, role, name, tenantId) {
+    return this.request('/auth/invite', {
+      method: 'POST',
+      body: JSON.stringify({ email, role, name, tenantId }),
+    });
+  }
+
+  async getUsers(tenantId) {
+    const qs = tenantId ? `?tenantId=${tenantId}` : '';
+    return this.request(`/users${qs}`);
+  }
+
+  async updateUser(id, data) {
+    return this.request(`/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deactivateUser(id) {
+    return this.request(`/users/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
   // ── Auth: Password Reset ─────────────────────────────
   async forgotPassword(email) {
     return this.request('/auth/forgot-password', {
@@ -241,6 +280,13 @@ class ApiClient {
     });
   }
 
+  async acceptInvite(token, name, password) {
+    return this.request('/auth/accept-invite', {
+      method: 'POST',
+      body: JSON.stringify({ token, name, password }),
+    });
+  }
+
   async changePassword(currentPassword, newPassword) {
     return this.request('/auth/change-password', {
       method: 'POST',
@@ -251,6 +297,18 @@ class ApiClient {
   // ── Auth: Subscription Check ─────────────────────────
   async checkSubscription() {
     return this.request('/auth/subscription-check');
+  }
+
+  // ── Store Settings ──────────────────────────────────
+  async getStoreSettings() {
+    return this.request('/admin/settings');
+  }
+
+  async updateStoreSettings(data) {
+    return this.request('/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
   }
 
   // ── Email Settings ──────────────────────────────────
@@ -270,6 +328,79 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  }
+
+  // ── Tenants (SaaS platform) ─────────────────────────
+  async getTenants() {
+    return this.request('/tenants');
+  }
+
+  async updateTenant(id, data) {
+    return this.request(`/tenants/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteTenant(id) {
+    return this.request(`/tenants/${id}`, { method: 'DELETE' });
+  }
+
+  // ── Users (team members) ────────────────────────────
+  async getUsers(tenantId) {
+    const qs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+    return this.request(`/users${qs}`);
+  }
+
+  async updateUser(id, data) {
+    return this.request(`/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deactivateUser(id) {
+    return this.request(`/users/${id}`, { method: 'DELETE' });
+  }
+
+  // ── Access Requests ─────────────────────────────────
+  async requestAccess(data) {
+    return this.request('/access-requests', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getAccessRequests() {
+    return this.request('/admin/access-requests');
+  }
+
+  async approveAccessRequest(id) {
+    return this.request(`/admin/access-requests/${id}/approve`, { method: 'POST' });
+  }
+
+  async rejectAccessRequest(id) {
+    return this.request(`/admin/access-requests/${id}/reject`, { method: 'POST' });
+  }
+
+  // ── File Upload ──────────────────────────────────
+  async uploadImage(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const token = this.getToken();
+    const response = await fetch(`${this.baseUrl}/uploads`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ error: 'Upload failed' }));
+      throw new Error(err.error || `Upload failed: ${response.status}`);
+    }
+
+    return response.json();
   }
 }
 

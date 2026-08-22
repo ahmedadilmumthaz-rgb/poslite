@@ -8,7 +8,8 @@ import { BoliButton } from '../../src/ui/button.js';
 import { BoliTable, BoliTableRow } from '../../src/ui/table.js';
 import { BoliInput, BoliSelect, BoliTextarea } from '../../src/ui/input.js';
 import { BoliBadge } from '../../src/ui/badge.js';
-import { openBoliModal, closeBoliModal } from '../../src/ui/modal.js';
+import { openBoliModal, openBoliModalWithFooter, closeBoliModal } from '../../src/ui/modal.js';
+import { api } from '../api-client.js';
 
 const PRESET_IMAGES = [
   'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=600&q=80',
@@ -116,6 +117,33 @@ export function renderProductsComponent(container) {
 function openProductModal(productToEdit = null) {
   const categories = store.categories;
   const isEditing = !!productToEdit;
+
+  async function handleImageUpload(file) {
+    const placeholder = document.getElementById('prod-img-upload-placeholder');
+    const preview = document.getElementById('prod-img-upload-preview');
+    const progress = document.getElementById('prod-img-upload-progress');
+    const previewImg = document.getElementById('prod-img-preview-img');
+    const previewName = document.getElementById('prod-img-preview-name');
+
+    placeholder?.classList.add('hidden');
+    progress?.classList.remove('hidden');
+
+    try {
+      const result = await api.uploadImage(file);
+      selectedImage = result.url;
+      document.getElementById('prod-img-input').value = result.url;
+
+      progress?.classList.add('hidden');
+      preview?.classList.remove('hidden');
+      if (previewImg) previewImg.src = result.url;
+      if (previewName) previewName.textContent = file.name;
+    } catch (err) {
+      console.error('[Product] Upload failed:', err);
+      progress?.classList.add('hidden');
+      placeholder?.classList.remove('hidden');
+      alert('Image upload failed. You can paste a URL instead.');
+    }
+  }
   let selectedImage = productToEdit ? productToEdit.image : PRESET_IMAGES[0];
 
   const categoryOptions = categories.map(c => ({ value: c.id, label: c.name }));
@@ -130,29 +158,64 @@ function openProductModal(productToEdit = null) {
       </div>
 
       <div class="grid grid-cols-2 gap-3">
+        ${BoliInput({ id: 'prod-sku-input', label: 'SKU', placeholder: 'e.g. ESP-001', value: productToEdit?.sku || '' })}
         ${BoliInput({ id: 'prod-unit-input', label: 'Unit / Serving', placeholder: 'e.g. 3 pcs, 1 cup', value: productToEdit?.unit || '1 pc' })}
-        <div class="flex items-center pt-5">
-          <label class="flex items-center gap-2 cursor-pointer select-none">
-            <input id="prod-signature-checkbox" type="checkbox" ${productToEdit?.isSignature ? 'checked' : ''} class="w-5 h-5 rounded text-orange-500 focus:ring-orange-500" />
-            <span class="text-xs font-bold text-slate-700">✨ Signature Item</span>
-          </label>
+      </div>
+
+      <div class="flex items-center">
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <input id="prod-signature-checkbox" type="checkbox" ${productToEdit?.isSignature ? 'checked' : ''} class="w-5 h-5 rounded text-orange-500 focus:ring-orange-500" />
+          <span class="text-xs font-bold text-slate-700">✨ Signature Item</span>
+        </label>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 uppercase mb-2">Modifier Groups</label>
+        <div class="grid grid-cols-2 gap-2">
+          ${(store.modifierGroups || []).map(group => {
+            const isChecked = (productToEdit?.modifierGroupIds || []).includes(group.id);
+            return `
+              <label class="flex items-center gap-2 cursor-pointer select-none p-2 rounded-xl border ${isChecked ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-white'} hover:bg-slate-50 transition">
+                <input type="checkbox" value="${group.id}" ${isChecked ? 'checked' : ''} class="mod-group-checkbox w-4 h-4 rounded text-orange-500 focus:ring-orange-500" />
+                <span class="text-xs font-semibold text-slate-700">${group.name}</span>
+              </label>
+            `;
+          }).join('')}
         </div>
       </div>
 
       ${BoliTextarea({ id: 'prod-desc-input', label: 'Description', placeholder: 'Short description of the food or beverage...', value: productToEdit?.description || '' })}
 
       <div>
-        <label class="block text-xs font-bold text-slate-700 uppercase mb-2">Select Product Image</label>
-        <div class="grid grid-cols-4 gap-2 mb-2">
+        <label class="block text-xs font-bold text-slate-700 uppercase mb-2">Product Image</label>
+        <div id="prod-image-upload-zone" class="relative border-2 border-dashed border-slate-200 hover:border-orange-400 rounded-2xl p-4 text-center cursor-pointer transition mb-3">
+          <input type="file" id="prod-img-file-input" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
+          <div id="prod-img-upload-placeholder">
+            <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl mb-2">📷</div>
+            <p class="text-xs font-semibold text-slate-600">Click to upload or drag & drop</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">JPG, PNG, WebP, GIF — max 5MB</p>
+          </div>
+          <div id="prod-img-upload-preview" class="hidden">
+            <img id="prod-img-preview-img" src="" alt="Preview" class="w-20 h-20 rounded-xl object-cover mx-auto border border-slate-200" />
+            <p id="prod-img-preview-name" class="text-[10px] text-slate-500 mt-1 truncate max-w-[200px] mx-auto"></p>
+            <button id="prod-img-remove-upload" class="mt-1 text-[10px] text-red-500 hover:text-red-700 font-bold">Remove</button>
+          </div>
+          <div id="prod-img-upload-progress" class="hidden">
+            <div class="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+            <p class="text-xs font-semibold text-orange-600">Uploading...</p>
+          </div>
+        </div>
+        <div class="text-center text-[10px] text-slate-400 mb-2">— or enter URL —</div>
+        ${BoliInput({ id: 'prod-img-input', label: '', placeholder: 'Paste custom image URL...', value: selectedImage })}
+        <div class="grid grid-cols-4 gap-2 mt-2">
           ${PRESET_IMAGES.map(img => `
             <img 
               src="${img}" 
               data-preset-img="${img}"
-              class="preset-img-thumb h-16 w-full rounded-xl object-cover cursor-pointer border-2 hover:opacity-90 transition ${img === selectedImage ? 'border-orange-500 ring-2 ring-orange-500/20' : 'border-transparent'}"
+              class="preset-img-thumb h-14 w-full rounded-xl object-cover cursor-pointer border-2 hover:opacity-90 transition ${img === selectedImage ? 'border-orange-500 ring-2 ring-orange-500/20' : 'border-slate-100'}"
             />
           `).join('')}
         </div>
-        ${BoliInput({ id: 'prod-img-input', label: '', placeholder: 'Or enter custom image URL...', value: selectedImage })}
       </div>
     </form>
   `;
@@ -172,8 +235,9 @@ function openProductModal(productToEdit = null) {
     size: 'md'
   });
 
-  // Image selection
+  // Image selection + upload
   setTimeout(() => {
+    // Preset image clicks
     document.querySelectorAll('.preset-img-thumb').forEach(imgEl => {
       imgEl.addEventListener('click', () => {
         selectedImage = imgEl.getAttribute('data-preset-img');
@@ -181,7 +245,39 @@ function openProductModal(productToEdit = null) {
         if (input) input.value = selectedImage;
         document.querySelectorAll('.preset-img-thumb').forEach(el => el.classList.remove('border-orange-500', 'ring-2', 'ring-orange-500/20'));
         imgEl.classList.add('border-orange-500', 'ring-2', 'ring-orange-500/20');
+        // Clear upload preview
+        document.getElementById('prod-img-upload-preview')?.classList.add('hidden');
+        document.getElementById('prod-img-upload-placeholder')?.classList.remove('hidden');
       });
+    });
+
+    // File upload zone
+    const uploadZone = document.getElementById('prod-image-upload-zone');
+    const fileInput = document.getElementById('prod-img-file-input');
+    if (uploadZone && fileInput) {
+      uploadZone.addEventListener('click', () => fileInput.click());
+      uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('border-orange-400', 'bg-orange-50/30'); });
+      uploadZone.addEventListener('dragleave', () => { uploadZone.classList.remove('border-orange-400', 'bg-orange-50/30'); });
+      uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('border-orange-400', 'bg-orange-50/30');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleImageUpload(file);
+      });
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleImageUpload(file);
+      });
+    }
+
+    // Remove uploaded image
+    document.getElementById('prod-img-remove-upload')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectedImage = PRESET_IMAGES[0];
+      document.getElementById('prod-img-input').value = selectedImage;
+      document.getElementById('prod-img-upload-preview')?.classList.add('hidden');
+      document.getElementById('prod-img-upload-placeholder')?.classList.remove('hidden');
+      document.getElementById('prod-img-upload-progress')?.classList.add('hidden');
     });
 
     document.getElementById('cancel-prod-modal')?.addEventListener('click', closeBoliModal);
@@ -189,16 +285,18 @@ function openProductModal(productToEdit = null) {
       const name = document.getElementById('prod-name-input').value;
       const categoryId = document.getElementById('prod-category-select').value;
       const price = parseFloat(document.getElementById('prod-price-input').value) || 0;
+      const sku = document.getElementById('prod-sku-input').value;
       const unit = document.getElementById('prod-unit-input').value;
       const isSignature = document.getElementById('prod-signature-checkbox').checked;
       const description = document.getElementById('prod-desc-input').value;
       const image = document.getElementById('prod-img-input').value || PRESET_IMAGES[0];
+      const modifierGroupIds = Array.from(document.querySelectorAll('.mod-group-checkbox:checked')).map(cb => cb.value);
 
       if (isEditing) {
-        store.updateProduct(productToEdit.id, { name, categoryId, price, unit, isSignature, description, image });
+        store.updateProduct(productToEdit.id, { name, categoryId, price, sku, unit, isSignature, description, image, modifierGroupIds });
         bus.emit(EVENTS.PRODUCT_UPDATED, { productId: productToEdit.id });
       } else {
-        store.addProduct({ name, categoryId, price, unit, isSignature, description, image });
+        store.addProduct({ name, categoryId, price, sku, unit, isSignature, description, image, modifierGroupIds });
         bus.emit(EVENTS.PRODUCT_ADDED, { name });
       }
 

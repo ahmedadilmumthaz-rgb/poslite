@@ -82,13 +82,46 @@ export function renderCategoriesComponent(container) {
 function openCategoryModal(categoryToEdit = null) {
   const isEditing = !!categoryToEdit;
 
-  const content = BoliInput({ 
-    id: 'cat-name-input', 
-    label: 'Category Name', 
-    placeholder: 'e.g. Desserts', 
-    value: categoryToEdit?.name || '',
-    required: true
-  });
+  const EMOJI_OPTIONS = ['☕', '🧁', '🥐', '🥪', '🍰', '🍕', '🍔', '🥗', '🍜', '🥤', '🍺', '🍷', '🍰', '🎂', '🍩', '🍪', '🍫', '🍬', '🍭', '🍮'];
+  const COLOR_OPTIONS = [
+    { value: 'orange', label: 'Orange', class: 'bg-orange-500' },
+    { value: 'blue', label: 'Blue', class: 'bg-blue-500' },
+    { value: 'green', label: 'Green', class: 'bg-green-500' },
+    { value: 'purple', label: 'Purple', class: 'bg-purple-500' },
+    { value: 'pink', label: 'Pink', class: 'bg-pink-500' },
+    { value: 'yellow', label: 'Yellow', class: 'bg-yellow-500' },
+    { value: 'red', label: 'Red', class: 'bg-red-500' },
+    { value: 'slate', label: 'Slate', class: 'bg-slate-500' },
+  ];
+
+  const currentIcon = categoryToEdit?.icon || '☕';
+  const currentColor = categoryToEdit?.badgeColor || 'orange';
+
+  const content = `
+    <div class="space-y-4">
+      ${BoliInput({ id: 'cat-name-input', label: 'Category Name', placeholder: 'e.g. Desserts', value: categoryToEdit?.name || '', required: true })}
+      
+      <div>
+        <label class="block text-xs font-bold text-slate-700 uppercase mb-2">Icon</label>
+        <div class="grid grid-cols-5 sm:grid-cols-10 gap-1">
+          ${EMOJI_OPTIONS.map(e => `
+            <button type="button" data-emoji="${e}" class="emoji-btn w-8 h-8 rounded-lg flex items-center justify-center text-lg hover:bg-slate-100 transition ${e === currentIcon ? 'bg-orange-100 ring-2 ring-orange-500' : ''}">${e}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 uppercase mb-2">Badge Color</label>
+        <div class="flex gap-2">
+          ${COLOR_OPTIONS.map(c => `
+            <button type="button" data-color="${c.value}" class="color-btn w-8 h-8 rounded-full ${c.class} transition ${c.value === currentColor ? 'ring-2 ring-offset-2 ring-slate-900' : ''}" title="${c.label}"></button>
+          `).join('')}
+        </div>
+      </div>
+
+      ${BoliInput({ id: 'cat-sort-input', label: 'Sort Order', type: 'number', placeholder: '0', value: categoryToEdit?.sortOrder || '0' })}
+    </div>
+  `;
 
   const footer = `
     <div class="flex gap-3">
@@ -106,15 +139,35 @@ function openCategoryModal(categoryToEdit = null) {
   });
 
   setTimeout(() => {
+    let selectedIcon = currentIcon;
+    let selectedColor = currentColor;
+
+    document.querySelectorAll('.emoji-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedIcon = btn.getAttribute('data-emoji');
+        document.querySelectorAll('.emoji-btn').forEach(el => el.classList.remove('bg-orange-100', 'ring-2', 'ring-orange-500'));
+        btn.classList.add('bg-orange-100', 'ring-2', 'ring-orange-500');
+      });
+    });
+
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedColor = btn.getAttribute('data-color');
+        document.querySelectorAll('.color-btn').forEach(el => el.classList.remove('ring-2', 'ring-offset-2', 'ring-slate-900'));
+        btn.classList.add('ring-2', 'ring-offset-2', 'ring-slate-900');
+      });
+    });
+
     document.getElementById('cancel-cat-modal')?.addEventListener('click', closeBoliModal);
     document.getElementById('submit-cat-modal')?.addEventListener('click', () => {
       const name = document.getElementById('cat-name-input').value;
+      const sortOrder = parseInt(document.getElementById('cat-sort-input').value) || 0;
       if (!name.trim()) return;
 
       if (isEditing) {
-        store.updateCategory(categoryToEdit.id, { name });
+        store.updateCategory(categoryToEdit.id, { name, icon: selectedIcon, badgeColor: selectedColor, sortOrder });
       } else {
-        store.addCategory({ name });
+        store.addCategory({ name, icon: selectedIcon, badgeColor: selectedColor, sortOrder });
       }
 
       closeBoliModal();

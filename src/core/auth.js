@@ -59,7 +59,7 @@ class AuthManager {
       id: 'user-demo',
       email: email || 'demo@boliflow.com',
       name: 'Demo Cashier',
-      role: 'Manager',
+      role: 'MANAGER',
       tenantId: 'tenant-1',
       createdAt: new Date().toISOString()
     };
@@ -87,7 +87,7 @@ class AuthManager {
       id: 'user-demo',
       email: 'demo@boliflow.com',
       name: 'Demo Cashier',
-      role: 'Manager',
+      role: 'MANAGER',
       tenantId: 'tenant-1',
       createdAt: new Date().toISOString()
     };

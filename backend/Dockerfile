@@ -1,18 +1,20 @@
 FROM node:20-alpine AS base
 WORKDIR /app
 
-# Install dependencies
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# Install openssl first so prisma detectsthe right binary target
+RUN apk add --no-cache openssl
 
-# Copy source
+# Install ALL dependencies (including typescript for build)
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Copy prisma schema and generate client AFTER openssl is available
 COPY prisma ./prisma/
 RUN npx prisma generate
 
+# Copy source and build
 COPY src ./src/
 COPY tsconfig.json ./
-
-# Build
 RUN npx tsc
 
 # Production stage
@@ -26,12 +28,14 @@ COPY --from=base /app/dist ./dist
 COPY --from=base /app/prisma ./prisma
 COPY --from=base /app/package.json ./
 
+RUN npm prune --omit=dev
+
 ENV NODE_ENV=production
 ENV PORT=3000
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost:3000/api/health || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
 
 CMD ["node", "dist/app.js"]

@@ -92,3 +92,49 @@ body {
     padding: 0 !important;
   }
 }
+
+/* Sidebar slide animation (mobile) */
+@media (max-width: 1023px) {
+  .sidebar {
+    position: fixed;
+    left: -16rem;
+    top: 0;
+    bottom: 0;
+    z-index: 40;
+    transition: left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 16rem;
+  }
+  .sidebar.sidebar-open {
+    left: 0;
+  }
+}
+@media (min-width: 1024px) {
+  .sidebar {
+    position: relative;
+    left: 0 !important;
+    width: 16rem;
+    transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .sidebar.sidebar-collapsed {
+    width: 4.5rem !important;
+  }
+  .sidebar.sidebar-collapsed .sidebar-text-content,
+  .sidebar.sidebar-collapsed .sidebar-footer-area,
+  .sidebar.sidebar-collapsed .sidebar-badge {
+    display: none !important;
+  }
+  .sidebar.sidebar-collapsed .nav-link-btn,
+  .sidebar.sidebar-collapsed #counter-status-btn {
+    justify-content: center !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  .sidebar.sidebar-collapsed .h-20 {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    justify-content: center !important;
+  }
+  .sidebar.sidebar-collapsed .sidebar-logo-area {
+    justify-content: center !important;
+  }
+}

@@ -58,9 +58,9 @@ class SyncEngine {
           console.warn(`[Sync] Failed: ${action.type}`, err.message);
           action.retryCount = (action.retryCount || 0) + 1;
           action.lastError = err.message;
-          if (action.retryCount >= 5) {
+          if (action.retryCount >= 3 || err.message.includes('404') || err.message.includes('SESSION_EXPIRED') || err.message.includes('validation')) {
             await offlineDB.removeAction(action.id);
-            console.warn(`[Sync] Dropped after 5 retries: ${action.type}`);
+            console.warn(`[Sync] Dropped unresolvable item after retries: ${action.type} (${action.id})`);
           } else {
             await offlineDB.put('syncQueue', action);
           }
@@ -91,8 +91,38 @@ class SyncEngine {
         return api.deleteProduct(payload.id);
       case 'CREATE_CUSTOMER':
         return api.createCustomer(payload);
-      case 'CREATE_ORDER':
-        return api.createOrder(payload);
+      case 'CREATE_CATEGORY':
+        return api.createCategory(payload);
+      case 'UPDATE_CATEGORY':
+        return api.updateCategory(payload.id, payload);
+      case 'DELETE_CATEGORY':
+        return api.deleteCategory(payload.id);
+      case 'CREATE_ORDER': {
+        const cleanPayload = { ...payload };
+        // Normalize modifiers string to array if old stringified payload exists in queue
+        if (Array.isArray(cleanPayload.items)) {
+          cleanPayload.items = cleanPayload.items.map(i => {
+            let mods = i.modifiers;
+            if (typeof mods === 'string') {
+              try { mods = JSON.parse(mods); } catch { mods = []; }
+            }
+            return {
+              ...i,
+              modifiers: Array.isArray(mods) ? mods : [],
+              price: Math.max(0, parseFloat(i.price) || 0),
+              quantity: Math.max(1, parseInt(i.quantity || i.qty) || 1),
+            };
+          });
+        }
+        if (Array.isArray(cleanPayload.payments)) {
+          cleanPayload.payments = cleanPayload.payments.map(p => ({
+            ...p,
+            method: (p.method === 'QR' ? 'QR_PAY' : String(p.method || 'CASH')).toUpperCase(),
+            amount: Math.max(0, parseFloat(p.amount) || 0)
+          }));
+        }
+        return api.createOrder(cleanPayload);
+      }
       case 'UPDATE_ORDER_STATUS':
         return api.updateOrderStatus(payload.id, payload.status);
       default:

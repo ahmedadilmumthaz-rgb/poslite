@@ -1,0 +1,15 @@
+{
+  "name": "boliflow-frontend",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node build.js",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1",
+    "vite": "^6.0.0"
+  }
+}

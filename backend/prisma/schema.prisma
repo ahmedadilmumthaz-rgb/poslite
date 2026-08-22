@@ -84,6 +84,11 @@ model Tenant {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  lastActivityAt    DateTime?
+  inactivityWarnedAt DateTime?
+  suspendedAt       DateTime?
+  suspendedReason   String?
+
   users       User[]
   outlets      Outlet[]
   products     Product[]
@@ -95,6 +100,8 @@ model Tenant {
   subscription Subscription?
   emailSettings TenantEmailSettings?
   auditLogs    AuditLog[]
+  invites      Invite[]
+  accessRequests AccessRequest[]
 
   @@map("tenants")
 }
@@ -170,6 +177,7 @@ model Product {
   image       String?
   isSignature Boolean  @default(false)
   active      Boolean  @default(true)
+  modifierGroupIds Json? // Array of modifier group IDs (e.g. ["group-milk","group-syrup"])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -375,4 +383,48 @@ model AuditLog {
   @@index([entity])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model Invite {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email     String
+  name      String?
+  role      UserRole @default(CASHIER)
+  token     String   @unique
+  expiresAt DateTime
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([token])
+  @@map("invites")
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AccessRequest {
+  id           String              @id @default(uuid())
+  tenantId     String?
+  tenant       Tenant?             @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  name         String
+  email        String
+  businessName String
+  phone        String?
+  status       AccessRequestStatus @default(PENDING)
+  flagged      Boolean             @default(false)
+  flagReason   String?
+  approvedAt   DateTime?
+  rejectedAt   DateTime?
+  createdAt    DateTime            @default(now())
+
+  @@index([email])
+  @@index([status])
+  @@map("access_requests")
 }

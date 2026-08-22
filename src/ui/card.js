@@ -20,30 +20,3 @@ export function BoliCard({ content = '', variant = 'base', id = '', className = 
     </div>
   `;
 }
-
-/**
- * Renders a BoliCard with header and body sections.
- */
-export function BoliCardHeader({ title = '', subtitle = '', action = '', id = '' }) {
-  return `
-    <div id="${id}" class="flex items-center justify-between pb-4 border-b border-slate-100">
-      <div>
-        <h3 class="text-lg font-bold text-slate-900">${title}</h3>
-        ${subtitle ? `<p class="text-xs text-slate-400 mt-0.5">${subtitle}</p>` : ''}
-      </div>
-      ${action ? `<div>${action}</div>` : ''}
-    </div>
-  `;
-}
-
-/**
- * Renders a BoliCard with a section title.
- */
-export function BoliCardSection({ title = '', content = '', className = '' }) {
-  return `
-    <div class="${className}">
-      ${title ? `<h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider mb-3">${title}</h4>` : ''}
-      ${content}
-    </div>
-  `;
-}
