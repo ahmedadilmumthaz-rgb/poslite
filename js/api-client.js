@@ -549,7 +549,7 @@ class ApiClient {
 
   // ── Access Requests ─────────────────────────────────
   async requestAccess(data) {
-    return this.request('/access-requests', {
+    return this.request('/onboarding/request-access', {
       method: 'POST',
       body: JSON.stringify(data),
     });

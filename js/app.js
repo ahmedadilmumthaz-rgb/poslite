@@ -26,12 +26,10 @@ import { renderKitchenComponent } from './components/kitchen.js';
 import { renderTenantsComponent } from './components/tenants.js';
 import { renderAdminDashboard } from './components/admin.js';
 import { openDailyClosingModal } from './components/closing.js';
-import { renderOnboardingWizard } from './components/onboarding.js';
 import { playServerPagingChime, playAggregatorOrderChime } from './utils/scanner.js';
 
 let currentRoute = 'home';
 let appReady = false;
-let showOnboarding = false;
 
 function navigateTo(route) {
   currentRoute = route;
@@ -445,12 +443,12 @@ function renderLoginForm() {
 
           <div class="relative my-2">
             <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-100"></div></div>
-            <div class="relative flex justify-center text-[10px] uppercase font-extrabold"><span class="bg-white px-3 text-slate-400 tracking-wider">New Store Setup?</span></div>
+            <div class="relative flex justify-center text-[10px] uppercase font-extrabold"><span class="bg-white px-3 text-slate-400 tracking-wider">No account yet?</span></div>
           </div>
 
           <button type="button" id="goto-onboard-btn"
             class="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-2xl transition shadow-sm cursor-pointer">
-            ✨ Onboard New Store & Register
+            ✉️ Request Access
           </button>
         </form>
 
@@ -497,8 +495,7 @@ function renderLoginForm() {
   });
 
   document.getElementById('goto-onboard-btn')?.addEventListener('click', () => {
-    showOnboarding = true;
-    renderOnboardingWizard(mainContent);
+    renderAccessRequestForm();
   });
 
   document.getElementById('forgot-password-btn')?.addEventListener('click', async () => {

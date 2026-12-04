@@ -1,5 +1,9 @@
 // BoliFlow POS — Onboarding Wizard
 // 4-step flow: Business Details -> Owner Account -> First Outlet -> Review & Create
+//
+// NOTE: Public self-serve signup is disabled. Tenant provisioning now requires
+// a SUPER_ADMIN session; the public flow posts to /onboarding/request-access.
+// This wizard is kept for an authenticated admin entry point.
 
 import { api } from '../api-client.js';
 
