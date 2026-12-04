@@ -477,8 +477,26 @@ class ApiClient {
   }
 
   // ── Tenants (SaaS platform) ─────────────────────────
-  async getTenants() {
-    return this.request('/tenants');
+  async getTenants(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') qs.set(key, value);
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request(`/tenants${suffix}`);
+  }
+
+  async getTenantStats() {
+    return this.request('/tenants/stats');
+  }
+
+  async getTenantAudit(id, params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') qs.set(key, value);
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request(`/tenants/${id}/audit${suffix}`);
   }
 
   async updateTenant(id, data) {

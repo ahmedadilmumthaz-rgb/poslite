@@ -31,31 +31,48 @@ function mapApiTenant(t) {
   return {
     id: t.id,
     name: t.name,
-    domain: t.slug ? `${t.slug}.boliflow.com` : `${(t.name || '').toLowerCase().replace(/\s+/g, '')}.app`,
-    contactEmail: '-',
+    slug: t.slug,
+    domain: t.domains?.[0]?.domain || '—',
+    contactEmail: t.contactEmail || '—',
     plan: PLAN_LABELS[plan] || t.plan,
     mrr: PLAN_MRR[plan] ?? 0,
-    outletsCount: t.outletsCount || 1,
+    outletsCount: t.outletsCount || 0,
     status: t.status || 'ACTIVE',
     createdAt: (t.createdAt || '').slice(0, 10),
   };
 }
 
 let lastTenantSync = 0;
-async function syncTenantsFromApi() {
+let tenantQuery = { page: 1, pageSize: 20, q: '', status: '', plan: '' };
+let tenantPagination = { total: 0, totalPages: 0, page: 1, pageSize: 20 };
+let tenantStats = null;
+let tenantLoading = false;
+
+async function syncTenantsFromApi(force = false) {
   const now = Date.now();
-  if (now - lastTenantSync < 30000) return;
+  if (!force && now - lastTenantSync < 30000) return false;
   lastTenantSync = now;
 
-  if (!api.getToken() || !api.isOnline()) return;
+  if (!api.getToken() || !api.isOnline()) return false;
 
   try {
-    const data = await api.getTenants();
-    if (data && data.length) {
-      store.setTenants(data.map(mapApiTenant));
-    }
+    const [data, stats] = await Promise.all([
+      api.getTenants(tenantQuery),
+      api.getTenantStats(),
+    ]);
+    const list = Array.isArray(data?.data) ? data.data : [];
+    store.setTenants(list.map(mapApiTenant));
+    tenantPagination = {
+      total: data?.total ?? list.length,
+      totalPages: data?.totalPages ?? 0,
+      page: data?.page ?? tenantQuery.page,
+      pageSize: data?.pageSize ?? tenantQuery.pageSize,
+    };
+    tenantStats = stats || null;
+    return true;
   } catch (err) {
     console.warn('[Tenants] API sync failed, keeping local data:', err.message);
+    return false;
   }
 }
 
@@ -240,17 +257,23 @@ async function openAccessRequestsModal() {
 export function renderTenantsComponent(container) {
   const tenants = store.tenants || [];
   const symbol = store.settings.currencySymbol || '$';
+  const stats = tenantStats || {};
 
-  const totalMrr = tenants.reduce((sum, t) => sum + (t.mrr || 0), 0);
-  const activeCount = tenants.filter(t => t.status === 'ACTIVE').length;
-  const trialCount = tenants.filter(t => t.status === 'TRIALING').length;
-  const suspendedCount = tenants.filter(t => t.status === 'SUSPENDED').length;
-  const totalOutlets = tenants.reduce((sum, t) => sum + (t.outletsCount || 1), 0);
+  const totalMrr = Number.isFinite(stats.mrr)
+    ? stats.mrr
+    : tenants.reduce((sum, t) => sum + (t.mrr || 0), 0);
+  const activeCount = stats.active ?? tenants.filter(t => t.status === 'ACTIVE').length;
+  const trialCount = stats.trialing ?? tenants.filter(t => t.status === 'TRIALING').length;
+  const suspendedCount = stats.suspended ?? tenants.filter(t => t.status === 'SUSPENDED').length;
+  const totalOutlets = stats.totalOutlets ?? tenants.reduce((sum, t) => sum + (t.outletsCount || 0), 0);
+  const totalTenants = stats.total ?? tenantPagination.total ?? tenants.length;
 
   const getStatusBadge = (status) => {
     switch (status) {
       case 'ACTIVE': return BoliBadge({ label: '● Active', variant: 'success' });
       case 'TRIALING': return BoliBadge({ label: '⚡ Trialing', variant: 'warning' });
+      case 'CANCELLED': return BoliBadge({ label: '✖ Cancelled', variant: 'danger' });
+      case 'ARCHIVED': return BoliBadge({ label: '🗄 Archived', variant: 'neutral' });
       default: return BoliBadge({ label: '✖ Suspended', variant: 'danger' });
     }
   };
@@ -288,7 +311,7 @@ export function renderTenantsComponent(container) {
         { align: 'right', html: `
           <div class="flex items-center justify-end gap-2">
             <button data-manage-assets-tenant-id="${tenant.id}" data-tenant-name="${esc(tenant.name)}" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-xs transition border border-emerald-200">
-              Domains & Buckets
+              Domains & Storage
             </button>
             <button data-invite-user-tenant-id="${tenant.id}" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 font-extrabold text-xs transition border border-blue-200">
               Invite User ✉️
@@ -297,8 +320,12 @@ export function renderTenantsComponent(container) {
               Switch Context 🔄
             </button>
             <button data-toggle-tenant-status-id="${tenant.id}" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition">
-              ${tenant.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+              ${tenant.status === 'ARCHIVED' ? 'Restore' : tenant.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
             </button>
+            ${tenant.status === 'ARCHIVED' ? '' : `
+            <button data-archive-tenant-id="${tenant.id}" class="px-3 py-1.5 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-semibold text-xs transition">
+              Archive
+            </button>`}
           </div>
         `}
       ]
@@ -326,7 +353,7 @@ export function renderTenantsComponent(container) {
       ${BoliStatGroup({
         stats: [
           { label: 'Total Platform MRR', value: formatCurrency(totalMrr, symbol), subtext: '↑ Monthly Recurring', icon: '💰', trendColor: 'text-emerald-600' },
-          { label: 'Active Tenants', value: `${activeCount} / ${tenants.length}`, subtext: `● ${activeCount} Paying`, icon: '🏢', trendColor: 'text-emerald-600' },
+          { label: 'Active Tenants', value: `${activeCount} / ${totalTenants}`, subtext: `● ${activeCount} Paying`, icon: '🏢', trendColor: 'text-emerald-600' },
           { label: 'Trial & Suspended', value: trialCount + suspendedCount, subtext: `${trialCount} Trialing • ${suspendedCount} Suspended`, icon: '⏸️' },
           { label: 'Connected Outlets', value: totalOutlets, subtext: 'Across all tenants', icon: '🏬' }
         ],
@@ -337,22 +364,57 @@ export function renderTenantsComponent(container) {
       ${upgradeInboxHtml()}
 
       <!-- TENANTS DIRECTORY TABLE CARD -->
-      ${BoliCard({
-        className: 'overflow-hidden',
-        content: `
-          <div class="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900">Tenant Accounts Directory</h3>
-            <span class="text-xs text-slate-400 font-semibold">Showing ${tenants.length} provisioned tenant(s)</span>
-          </div>
-          ${BoliTable({
-            id: 'tenants-table',
-            columns,
-            rows: tenants,
-            renderRow,
-            emptyMessage: 'No tenants provisioned yet.'
-          })}
-        `
-      })}
+      ${(() => {
+        const page = tenantPagination.page || tenantQuery.page;
+        const totalPages = Math.max(tenantPagination.totalPages || 0, 1);
+        const filteredTotal = tenantPagination.total ?? tenants.length;
+        const start = filteredTotal === 0 ? 0 : (page - 1) * tenantPagination.pageSize + 1;
+        const end = Math.min(page * tenantPagination.pageSize, filteredTotal);
+        return BoliCard({
+          className: 'overflow-hidden',
+          content: `
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 p-6 pb-4 border-b border-slate-100">
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">Tenant Accounts Directory</h3>
+                <span class="text-xs text-slate-400 font-semibold">Showing ${start}–${end} of ${filteredTotal} tenant(s)</span>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="tenant-search-input" type="search" value="${esc(tenantQuery.q)}" placeholder="Search name or slug…"
+                  class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none min-w-[180px]" />
+                <select id="tenant-status-filter" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold bg-white focus:border-orange-400 focus:outline-none">
+                  <option value="">All statuses</option>
+                  ${['ACTIVE','TRIALING','SUSPENDED','CANCELLED','ARCHIVED'].map(s =>
+                    `<option value="${s}" ${tenantQuery.status === s ? 'selected' : ''}>${s}</option>`
+                  ).join('')}
+                </select>
+                <select id="tenant-plan-filter" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold bg-white focus:border-orange-400 focus:outline-none">
+                  <option value="">All plans</option>
+                  ${['FREE','LITE','PRO','ENTERPRISE'].map(p =>
+                    `<option value="${p}" ${tenantQuery.plan === p ? 'selected' : ''}>${PLAN_LABELS[p]}</option>`
+                  ).join('')}
+                </select>
+                <button id="tenant-search-btn" class="h-10 px-4 rounded-xl bg-slate-900 text-white text-xs font-extrabold hover:bg-slate-800 transition">Search</button>
+              </div>
+            </div>
+            ${BoliTable({
+              id: 'tenants-table',
+              columns,
+              rows: tenants,
+              renderRow,
+              emptyMessage: 'No tenants match this filter.'
+            })}
+            <div class="flex items-center justify-between gap-3 p-4 border-t border-slate-100">
+              <span class="text-xs text-slate-400 font-semibold">Page ${page} of ${totalPages}</span>
+              <div class="flex items-center gap-2">
+                <button data-tenant-page="prev" ${page <= 1 ? 'disabled' : ''}
+                  class="h-9 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 transition disabled:opacity-40 disabled:cursor-not-allowed">← Prev</button>
+                <button data-tenant-page="next" ${page >= totalPages ? 'disabled' : ''}
+                  class="h-9 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 transition disabled:opacity-40 disabled:cursor-not-allowed">Next →</button>
+              </div>
+            </div>
+          `
+        });
+      })()}
     </div>
   `;
 
@@ -376,12 +438,34 @@ export function renderTenantsComponent(container) {
         const tenant = tenants.find(t => t.id === tenantId);
         if (!tenant) return;
         const newStatus = tenant.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-        store.toggleTenantStatus(tenantId);
-        renderTenantsComponent(container);
+        btn.disabled = true;
         try {
-          await api.updateTenant(tenantId, { status: newStatus });
+          await api.updateTenant(tenantId, { status: newStatus, reason: newStatus === 'SUSPENDED' ? 'manual' : 'reactivated' });
+          toast.success(newStatus === 'SUSPENDED' ? `${tenant.name} suspended` : `${tenant.name} reactivated`);
+          await syncTenantsFromApi(true);
         } catch (err) {
           toast.error(`API failed: ${err.message}`);
+        } finally {
+          renderTenantsComponent(container);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-archive-tenant-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const tenantId = btn.getAttribute('data-archive-tenant-id');
+        const tenant = tenants.find(t => t.id === tenantId);
+        if (!tenant) return;
+        if (!confirm(`Archive "${tenant.name}"?\n\nThe workspace will be hidden and permanently deleted after the retention period.`)) return;
+        btn.disabled = true;
+        try {
+          await api.deleteTenant(tenantId);
+          toast.success(`${tenant.name} archived`);
+          await syncTenantsFromApi(true);
+          renderTenantsComponent(container);
+        } catch (err) {
+          toast.error(err.message || 'Failed to archive tenant');
+          btn.disabled = false;
         }
       });
     });
@@ -400,6 +484,41 @@ export function renderTenantsComponent(container) {
         const tenantName = btn.getAttribute('data-tenant-name') || '';
         const tenant = tenants.find(t => t.id === tenantId) || { id: tenantId, name: tenantName };
         openDomainsBucketsModal(tenant);
+      });
+    });
+
+    const reloadTenants = async () => {
+      tenantLoading = true;
+      await syncTenantsFromApi(true);
+      tenantLoading = false;
+      renderTenantsComponent(container);
+    };
+
+    const applyTenantFilters = () => {
+      tenantQuery.q = (document.getElementById('tenant-search-input')?.value || '').trim();
+      tenantQuery.status = document.getElementById('tenant-status-filter')?.value || '';
+      tenantQuery.plan = document.getElementById('tenant-plan-filter')?.value || '';
+      tenantQuery.page = 1;
+      reloadTenants();
+    };
+
+    document.getElementById('tenant-search-btn')?.addEventListener('click', applyTenantFilters);
+    document.getElementById('tenant-search-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyTenantFilters();
+      }
+    });
+    document.getElementById('tenant-status-filter')?.addEventListener('change', applyTenantFilters);
+    document.getElementById('tenant-plan-filter')?.addEventListener('change', applyTenantFilters);
+
+    container.querySelectorAll('[data-tenant-page]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const dir = btn.getAttribute('data-tenant-page');
+        const next = dir === 'next' ? tenantQuery.page + 1 : tenantQuery.page - 1;
+        if (next < 1 || next > Math.max(tenantPagination.totalPages, 1)) return;
+        tenantQuery.page = next;
+        await reloadTenants();
       });
     });
 
@@ -425,6 +544,7 @@ export function renderTenantsComponent(container) {
         pendingUpgrades = pendingUpgrades.filter(u => u.id !== id);
         lastUpgradeSync = 0;
         toast.success('Upgrade approved — tenant is now on PRO');
+        await syncTenantsFromApi(true);
         renderTenantsComponent(container);
       } catch (err) {
         toast.error(err.message || 'Failed to approve upgrade');
@@ -448,6 +568,7 @@ export function renderTenantsComponent(container) {
         pendingUpgrades = pendingUpgrades.filter(u => u.id !== id);
         lastUpgradeSync = 0;
         toast.success('Upgrade request rejected');
+        await syncTenantsFromApi(true);
         renderTenantsComponent(container);
       } catch (err) {
         toast.error(err.message || 'Failed to reject upgrade');
@@ -457,7 +578,13 @@ export function renderTenantsComponent(container) {
   });
 
   // Refresh tenant directory from API (with local fallback)
-  syncTenantsFromApi();
+  if (!tenantLoading) {
+    tenantLoading = true;
+    syncTenantsFromApi().then((changed) => {
+      tenantLoading = false;
+      if (changed) renderTenantsComponent(container);
+    });
+  }
 
   // Load pending PRO upgrade requests (bank-transfer flow)
   loadUpgradeRequests(container);
@@ -465,10 +592,10 @@ export function renderTenantsComponent(container) {
 
 async function openNewTenantModal() {
   const planOptions = [
-    { value: 'Pro Cafe Plan', label: 'Pro Cafe Plan ($99/mo)' },
-    { value: 'Enterprise SaaS', label: 'Enterprise SaaS ($299/mo)' },
-    { value: 'Lite Plan', label: 'Lite Plan ($29/mo)' },
-    { value: 'Free Trial', label: 'Free Trial ($0/mo)' }
+    { value: 'PRO', label: 'Pro ($99/mo)' },
+    { value: 'ENTERPRISE', label: 'Enterprise ($299/mo)' },
+    { value: 'LITE', label: 'Lite ($29/mo)' },
+    { value: 'FREE', label: 'Free Trial ($0/mo)' },
   ];
 
   const content = `
@@ -519,23 +646,20 @@ async function openNewTenantModal() {
           method: 'POST',
           body: JSON.stringify({
             businessName: name,
+            plan,
             owner: { name, email, password },
             outlet: { name: `${name} - Main` },
           }),
         });
 
         toast.success(`Tenant "${name}" created successfully!`);
-        store.addTenant({
-          id: result.tenantId || `tenant-${Date.now()}`,
-          name,
-          domain: `${name.toLowerCase().replace(/\s+/g, '')}.app`,
-          contactEmail: email,
-          plan,
-          status: 'ACTIVE',
-        });
         closeBoliModal();
         const mainContent = document.getElementById('main-content');
-        if (mainContent) renderTenantsComponent(mainContent);
+        if (mainContent) {
+          await syncTenantsFromApi(true);
+          renderTenantsComponent(mainContent);
+        }
+        return result;
       } catch (err) {
         toast.error(err.message || 'Failed to create tenant');
         btn.textContent = 'Provision Tenant';
@@ -676,7 +800,7 @@ function openDomainsBucketsModal(tenant) {
       ${state.tab === 'domains' ? `
         <form id="dab-add-domain" class="flex gap-2 mb-4">
           <input id="dab-domain-input" type="text" placeholder="e.g. store.customership.com" class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none" />
-          <button type="submit" class="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl transition">Add Domain</button>
+          <button type="submit" class="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl transition">Register Domain</button>
         </form>
         <div class="space-y-2">${domainsRows}</div>
       ` : `
@@ -686,7 +810,7 @@ function openDomainsBucketsModal(tenant) {
             <option value="PRIVATE">Private</option>
             <option value="PUBLIC">Public</option>
           </select>
-          <button type="submit" class="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl transition">Add Bucket</button>
+          <button type="submit" class="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl transition">Register Bucket</button>
         </form>
         <div class="space-y-2">${bucketsRows}</div>
       `}
@@ -707,7 +831,7 @@ function openDomainsBucketsModal(tenant) {
         if (!value) return;
         try {
           await api.addDomain(tenant.id, value);
-          toast.success('Domain added');
+          toast.success('Domain registered');
           await load();
         } catch (err) {
           toast.error(err.message || 'Failed to add domain');
@@ -724,7 +848,7 @@ function openDomainsBucketsModal(tenant) {
         if (!name) return;
         try {
           await api.addBucket(tenant.id, name, visibility);
-          toast.success('Bucket added');
+          toast.success('Bucket registered');
           await load();
         } catch (err) {
           toast.error(err.message || 'Failed to add bucket');
@@ -799,12 +923,15 @@ function openDomainsBucketsModal(tenant) {
       <p class="text-xs text-slate-500 font-semibold">Managing custom domains and storage buckets for:</p>
       <p class="text-sm font-extrabold text-slate-900 mt-0.5">${esc(tenant.name)}</p>
     </div>
+    <div class="mt-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-[11px] font-semibold leading-relaxed">
+      These entries are records only. DNS, TLS certificates and the actual S3 bucket must be provisioned manually by the platform team.
+    </div>
     <div id="dab-body" class="mt-3"></div>
   `;
 
   openBoliModal({
     id: 'domains-buckets-modal',
-    title: 'Domains & Buckets',
+    title: 'Domains & Storage (manual provisioning)',
     content,
     size: 'lg',
   });
