@@ -11,7 +11,8 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test:guards": "tsx test/tenant-guards.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1122.0",

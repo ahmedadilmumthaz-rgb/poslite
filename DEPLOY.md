@@ -1206,4 +1206,24 @@ After deploying, invite your first team member:
 5. Enter the team member's email, name, and role
 6. They receive an email with a link to create their account
 
-**Note:** Public registration (`/api/auth/register`) is disabled. All user accounts must be created through the invite system. The landing page shows marketing content with a "Sign In" button — no signup form.
+**Note:** Public registration (`/api/auth/register`) is disabled. All user accounts must be created through the invite system. The landing page offers a **Request Access** form (`POST /api/onboarding/request-access`), which records an access request for SUPER_ADMIN review; it does not provision a tenant. Tenant provisioning (`POST /api/onboarding/create-tenant`) requires a SUPER_ADMIN session.
+
+## Tenant domains & storage buckets (manual provisioning)
+
+The **Domains & Storage** modal in the tenant admin UI only records entries in the `tenant_domains` and `tenant_buckets` tables. It does **not** provision infrastructure.
+
+For every registered domain, the platform team must still:
+
+1. Create the DNS record (A/CNAME) at the customer's DNS provider.
+2. Issue/renew the TLS certificate for the hostname.
+3. Add the hostname to the nginx server block (or Caddy site) that fronts the app.
+4. Verify the hostname resolves and serves the correct tenant.
+
+For every registered bucket, the platform team must still:
+
+1. Create the bucket in the S3-compatible store (e.g. mvcdn/R2).
+2. Apply the intended visibility (public/private) and access policy.
+3. Map the bucket to the tenant's storage credentials/configuration.
+
+Treat the admin UI as a registry of intent, not a provisioning tool.
+

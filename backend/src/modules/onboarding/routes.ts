@@ -5,10 +5,12 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getEnv } from '../../config/env';
+import { accessRequestSchema, createAccessRequest } from '../../services/access-requests';
 
 const onboardingSchema = z.object({
   businessName: z.string().min(2, 'Business name is required'),
   businessType: z.enum(['CAFE', 'BAKERY', 'RESTAURANT', 'TAKEAWAY', 'RETAIL', 'OTHER']).default('CAFE'),
+  plan: z.enum(['FREE', 'LITE', 'PRO', 'ENTERPRISE']).default('FREE'),
   owner: z.object({
     name: z.string().min(2, 'Owner name is required'),
     email: z.string().email('Valid email is required'),
@@ -34,9 +36,32 @@ function slugify(text: string): string {
 
 export async function onboardingRoutes(fastify: FastifyInstance) {
   const env = getEnv();
+  // Temporary escape hatch for clients still running the old public JS while a
+  // deploy rolls out. Default OFF: tenant creation is SUPER_ADMIN only.
+  const allowPublicTenantSignup = process.env.ALLOW_PUBLIC_TENANT_SIGNUP === 'true';
+
+  // ── POST /api/onboarding/request-access ──
+  // Public signup: records an AccessRequest for SUPER_ADMIN review instead of
+  // provisioning a tenant directly.
+  fastify.post('/request-access', {
+    config: { rateLimit: { max: 3, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = accessRequestSchema.parse(request.body);
+    const result = await createAccessRequest(fastify.prisma, body, request.ip);
+
+    if (!result.ok) {
+      return reply.status(result.status).send({ error: result.error });
+    }
+
+    return reply.status(201).send({ id: result.id, message: 'Request received' });
+  });
 
   // ── POST /api/onboarding/create-tenant ──
+  // Tenant provisioning is a platform-admin operation.
   fastify.post('/create-tenant', {
+    ...(allowPublicTenantSignup
+      ? {}
+      : { preHandler: [fastify.authenticate, fastify.requirePermission('manage_tenants')] }),
     config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = onboardingSchema.parse(request.body);
@@ -53,6 +78,7 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
     const baseSlug = slugify(body.businessName);
     let slug = baseSlug;
     let suffix = 1;
+    // Slug is globally unique, so archived tenants still reserve theirs.
     while (await fastify.prisma.tenant.findUnique({ where: { slug } })) {
       slug = `${baseSlug}-${suffix++}`;
     }
@@ -69,7 +95,7 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
           name: body.businessName,
           slug,
           status: 'ACTIVE',
-          plan: 'FREE',
+          plan: body.plan,
         },
       });
 
@@ -123,9 +149,9 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
       await tx.subscription.create({
         data: {
           tenantId: tenant.id,
-          plan: 'FREE',
-          status: 'TRIAL',
-          trialEndsAt,
+          plan: body.plan,
+          status: body.plan === 'FREE' ? 'TRIAL' : 'ACTIVE',
+          trialEndsAt: body.plan === 'FREE' ? trialEndsAt : null,
         },
       });
 
