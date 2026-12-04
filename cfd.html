@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Customer Facing Display | BoliFlow</title>
+  <script src="vendor/tailwind-3.4.17.js"></script>
+  <!-- QRCode.js (vendored) -->
+  <script src="vendor/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    @keyframes pulse-slow { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+    .animate-pulse-slow { animation: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+  </style>
+</head>
+<body class="h-full bg-slate-900 text-slate-100 flex flex-col overflow-hidden select-none">
+
+  <!-- TOP BRANDING BAR -->
+  <header class="h-16 px-8 bg-slate-950/80 backdrop-blur-md border-b border-slate-800 flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-3">
+      <div id="cfd-logo" class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 text-white flex items-center justify-center font-black text-xl shadow-lg shadow-orange-500/20">
+        B
+      </div>
+      <div>
+        <h1 id="cfd-shop-name" class="font-extrabold text-base tracking-tight text-white">BoliFlow Cafe</h1>
+        <p class="text-[11px] font-bold text-orange-400 tracking-wider uppercase">Customer Display</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="cfd-clock" class="text-xs font-mono font-bold text-slate-400">12:00:00 PM</div>
+      <div class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-[11px] font-bold text-emerald-400">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>Register Live</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN DYNAMIC CONTENT AREA -->
+  <main class="flex-1 overflow-hidden relative">
+
+    <!-- 1. WELCOME / IDLE SCREEN -->
+    <div id="screen-idle" class="absolute inset-0 flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
+      <div class="w-24 h-24 rounded-3xl bg-gradient-to-tr from-orange-500 to-amber-400 text-white flex items-center justify-center text-5xl mb-6 shadow-2xl shadow-orange-500/30 animate-pulse-slow">
+        ☕
+      </div>
+      <h2 id="idle-welcome-text" class="text-4xl font-black text-white tracking-tight mb-2">Welcome to BoliFlow Cafe</h2>
+      <p class="text-slate-400 text-sm max-w-md font-medium">Please place your order with the cashier. Your items will appear live on this screen.</p>
+      
+      <div class="mt-12 grid grid-cols-3 gap-4 max-w-2xl w-full">
+        <div class="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/50 text-left">
+          <div class="text-xl mb-1">✨</div>
+          <div class="text-xs font-bold text-white">Signature Roasts</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Freshly extracted single origin espresso.</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/50 text-left">
+          <div class="text-xl mb-1">⭐</div>
+          <div class="text-xs font-bold text-white">Earn Loyalty Points</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Ask the cashier to log your visit for rewards.</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/50 text-left">
+          <div class="text-xl mb-1">📱</div>
+          <div class="text-xs font-bold text-white">Digital Receipts</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Instant paperless receipt via email or QR code.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. ACTIVE CART & CHECKOUT SCREEN -->
+    <div id="screen-cart" class="hidden absolute inset-0 grid grid-cols-12 h-full">
+      <!-- Left: Itemized Cart (Col 7) -->
+      <div class="col-span-7 border-r border-slate-800 flex flex-col h-full bg-slate-900/60 p-6 overflow-hidden">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h3 class="font-extrabold text-sm text-slate-300 uppercase tracking-wider">Your Order</h3>
+            <p id="cart-guest-label" class="text-xs font-semibold text-orange-400">Walk-in Guest</p>
+          </div>
+          <div id="cart-item-count" class="px-2.5 py-1 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">
+            0 items
+          </div>
+        </div>
+
+        <!-- Scrollable items list -->
+        <div id="cart-items-container" class="flex-1 overflow-y-auto py-3 space-y-2.5 pr-2">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Right: Totals & Payment / QR (Col 5) -->
+      <div class="col-span-5 flex flex-col h-full bg-slate-950 p-6 justify-between overflow-y-auto">
+        <!-- Totals breakdown -->
+        <div class="space-y-3">
+          <div class="text-xs font-extrabold text-slate-400 uppercase tracking-wider pb-2 border-b border-slate-800">
+            Payment Summary
+          </div>
+
+          <div class="space-y-2 text-sm">
+            <div class="flex justify-between text-slate-400">
+              <span>Subtotal</span>
+              <span id="cfd-subtotal" class="font-mono font-bold text-slate-200">$0.00</span>
+            </div>
+            <div id="cfd-discount-row" class="hidden flex justify-between text-red-400 font-semibold">
+              <span id="cfd-discount-label">Discount</span>
+              <span id="cfd-discount" class="font-mono">-$0.00</span>
+            </div>
+            <div id="cfd-tax-row" class="hidden flex justify-between text-slate-400">
+              <span id="cfd-tax-label">Tax</span>
+              <span id="cfd-tax" class="font-mono font-bold text-slate-200">$0.00</span>
+            </div>
+            <div id="cfd-service-row" class="hidden flex justify-between text-slate-400">
+              <span>Service Charge</span>
+              <span id="cfd-service" class="font-mono font-bold text-slate-200">$0.00</span>
+            </div>
+            <div id="cfd-tip-row" class="hidden flex justify-between text-amber-400 font-bold">
+              <span>Staff Tip / Gratuity</span>
+              <span id="cfd-tip" class="font-mono">$0.00</span>
+            </div>
+          </div>
+
+          <!-- Grand Total Hero -->
+          <div class="pt-4 border-t-2 border-slate-800">
+            <div class="flex items-baseline justify-between">
+              <span class="text-base font-extrabold text-slate-300 uppercase tracking-wide">Total Due</span>
+              <span id="cfd-grand-total" class="font-mono text-4xl font-black text-orange-400">$0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Payment / QR Area -->
+        <div id="cfd-payment-box" class="mt-4 p-4 rounded-3xl bg-slate-900 border border-slate-800 text-center">
+          <div id="payment-prompt-text" class="text-xs font-bold text-slate-400 mb-2">
+            Awaiting payment selection...
+          </div>
+          <!-- QR Canvas -->
+          <div id="cfd-qr-wrap" class="hidden flex-col items-center justify-center">
+            <div class="p-3 bg-white rounded-2xl shadow-xl inline-block mx-auto mb-2">
+              <canvas id="cfd-qr-canvas" class="w-36 h-36 block"></canvas>
+            </div>
+            <div class="text-xs font-black text-orange-400">📱 Scan QR with payment app or camera</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. ORDER COMPLETED SCREEN -->
+    <div id="screen-completed" class="hidden absolute inset-0 flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-slate-900 to-slate-950">
+      <div class="w-24 h-24 rounded-full bg-emerald-500/20 text-emerald-400 border-2 border-emerald-500/40 flex items-center justify-center text-5xl mb-4 animate-bounce">
+        ✓
+      </div>
+      <h2 class="text-3xl font-black text-white tracking-tight">Thank You For Your Order!</h2>
+      <p id="completed-order-no" class="font-mono text-lg font-bold text-orange-400 mt-1">Order #—</p>
+      
+      <!-- Loyalty Points Announcement -->
+      <div id="completed-loyalty-box" class="hidden mt-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 max-w-sm w-full text-center">
+        <div class="text-amber-400 font-black text-sm">⭐ Loyalty Points Earned!</div>
+        <div id="completed-loyalty-pts" class="text-2xl font-black text-amber-300 font-mono mt-1">+0 pts</div>
+        <div id="completed-loyalty-bal" class="text-xs text-amber-400/80 font-semibold mt-0.5">New Balance: 0 pts</div>
+      </div>
+
+      <div class="mt-8 text-slate-500 text-xs font-semibold">
+        Your order has been sent to the kitchen. Please pick up at the counter.
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    (function() {
+      // Clock updater
+      setInterval(() => {
+        const el = document.getElementById('cfd-clock');
+        if (el) el.textContent = new Date().toLocaleTimeString();
+      }, 1000);
+
+      const channel = new BroadcastChannel('boliflow_cfd');
+
+      const screenIdle = document.getElementById('screen-idle');
+      const screenCart = document.getElementById('screen-cart');
+      const screenCompleted = document.getElementById('screen-completed');
+
+      let currentCurrency = '$';
+      let resetTimer = null;
+
+      function showScreen(screen) {
+        if (resetTimer) clearTimeout(resetTimer);
+        screenIdle.classList.add('hidden');
+        screenCart.classList.add('hidden');
+        screenCompleted.classList.add('hidden');
+        screen.classList.remove('hidden');
+      }
+
+      function fmt(val) {
+        const n = parseFloat(val) || 0;
+        return currentCurrency + n.toFixed(2);
+      }
+
+      // Handle broadcast events
+      channel.onmessage = (event) => {
+        const { type, data } = event.data || {};
+        if (!type) return;
+
+        if (type === 'CFD_CART_UPDATED') {
+          handleCartUpdate(data);
+        } else if (type === 'CFD_PAYMENT_ACTIVE') {
+          handlePaymentActive(data);
+        } else if (type === 'CFD_ORDER_COMPLETED') {
+          handleOrderCompleted(data);
+        } else if (type === 'CFD_CART_CLEARED') {
+          showScreen(screenIdle);
+        }
+      };
+
+      function handleCartUpdate(data) {
+        if (!data || !Array.isArray(data.items) || data.items.length === 0) {
+          showScreen(screenIdle);
+          return;
+        }
+
+        currentCurrency = data.currencySymbol || '$';
+        if (data.shopName) {
+          document.getElementById('cfd-shop-name').textContent = data.shopName;
+          document.getElementById('idle-welcome-text').textContent = 'Welcome to ' + data.shopName;
+        }
+
+        showScreen(screenCart);
+
+        // Guest label
+        const guestEl = document.getElementById('cart-guest-label');
+        const modeLabel = data.orderType === 'DINE_IN' ? `🍽️ Dine-In ${data.tableName ? `(${data.tableName})` : ''}` : '🛍️ Takeout';
+        guestEl.textContent = `${data.customerName || 'Walk-in Guest'} · ${modeLabel}`;
+
+        // Item count
+        const totalItemsCount = data.items.reduce((s, it) => s + (it.qty || 1), 0);
+        document.getElementById('cart-item-count').textContent = `${totalItemsCount} item${totalItemsCount !== 1 ? 's' : ''}`;
+
+        // Items list rendering
+        const container = document.getElementById('cart-items-container');
+        container.innerHTML = data.items.map(it => `
+          <div class="p-3 bg-slate-800/60 rounded-2xl border border-slate-700/40 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-400 font-extrabold text-sm flex items-center justify-center font-mono">
+                ${it.qty}x
+              </div>
+              <div>
+                <div class="font-extrabold text-sm text-white">${it.name}${it.variantName ? ` <span class="text-orange-400 font-semibold text-xs">(${it.variantName})</span>` : ''}</div>
+                ${it.modifiers && it.modifiers.length > 0 ? `
+                  <div class="text-[11px] text-amber-300 font-medium">
+                    ${it.modifiers.map(m => '+ ' + m.name).join(', ')}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+            <div class="font-mono font-bold text-sm text-slate-100">
+              ${fmt(it.total || (it.price * it.qty))}
+            </div>
+          </div>
+        `).join('');
+
+        // Totals
+        document.getElementById('cfd-subtotal').textContent = fmt(data.subtotal);
+
+        const discountTotal = (data.promoDiscount || 0) + (data.loyaltyDiscount || 0) + (data.discount || 0);
+        const discRow = document.getElementById('cfd-discount-row');
+        if (discountTotal > 0) {
+          discRow.classList.remove('hidden');
+          document.getElementById('cfd-discount').textContent = '-' + fmt(discountTotal);
+        } else {
+          discRow.classList.add('hidden');
+        }
+
+        const taxRow = document.getElementById('cfd-tax-row');
+        if (data.tax > 0) {
+          taxRow.classList.remove('hidden');
+          document.getElementById('cfd-tax').textContent = fmt(data.tax);
+        } else {
+          taxRow.classList.add('hidden');
+        }
+
+        const scRow = document.getElementById('cfd-service-row');
+        if (data.serviceCharge > 0) {
+          scRow.classList.remove('hidden');
+          document.getElementById('cfd-service').textContent = fmt(data.serviceCharge);
+        } else {
+          scRow.classList.add('hidden');
+        }
+
+        const tipRow = document.getElementById('cfd-tip-row');
+        if (data.tip > 0) {
+          tipRow.classList.remove('hidden');
+          document.getElementById('cfd-tip').textContent = fmt(data.tip);
+        } else {
+          tipRow.classList.add('hidden');
+        }
+
+        document.getElementById('cfd-grand-total').textContent = fmt(data.grandTotal);
+      }
+
+      function handlePaymentActive(data) {
+        if (!data) return;
+        const promptText = document.getElementById('payment-prompt-text');
+        const qrWrap = document.getElementById('cfd-qr-wrap');
+        const qrCanvas = document.getElementById('cfd-qr-canvas');
+
+        if (data.method === 'qr' || data.showQr) {
+          promptText.textContent = `Pay ${fmt(data.total)} via Mobile QR`;
+          qrWrap.classList.remove('hidden');
+          qrWrap.classList.add('flex');
+          if (data.qrData && typeof QRCode !== 'undefined' && QRCode.toCanvas) {
+            QRCode.toCanvas(qrCanvas, data.qrData, { width: 144, margin: 1 });
+          }
+        } else {
+          qrWrap.classList.add('hidden');
+          qrWrap.classList.remove('flex');
+          promptText.textContent = `Awaiting payment: ${(data.method || 'Card / Cash').toUpperCase()} (${fmt(data.total)})`;
+        }
+      }
+
+      function handleOrderCompleted(data) {
+        showScreen(screenCompleted);
+        document.getElementById('completed-order-no').textContent = `Order #${data.orderNo || data.orderId || 'SUCCESS'}`;
+
+        const loyaltyBox = document.getElementById('completed-loyalty-box');
+        if (data.loyaltyPointsEarned > 0) {
+          loyaltyBox.classList.remove('hidden');
+          document.getElementById('completed-loyalty-pts').textContent = `+${data.loyaltyPointsEarned} pts`;
+          if (data.loyaltyPointsBalance != null) {
+            document.getElementById('completed-loyalty-bal').textContent = `New Balance: ${data.loyaltyPointsBalance} pts`;
+          }
+        } else {
+          loyaltyBox.classList.add('hidden');
+        }
+
+        // Auto reset to idle screen after 6 seconds
+        resetTimer = setTimeout(() => {
+          showScreen(screenIdle);
+        }, 6000);
+      }
+    })();
+  </script>
+</body>
+</html>

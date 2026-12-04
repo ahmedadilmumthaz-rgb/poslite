@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Digital E-Receipt | BoliFlow</title>
+  <script src="vendor/tailwind-3.4.17.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen py-8 px-4 flex flex-col items-center justify-center">
+
+  <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden font-mono text-slate-800">
+    <!-- Header banner -->
+    <div class="bg-gradient-to-r from-orange-500 to-amber-500 p-6 text-white text-center">
+      <div class="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl mx-auto flex items-center justify-center text-2xl font-black mb-2 shadow-inner">
+        🧾
+      </div>
+      <h1 id="shop-name" class="text-xl font-black tracking-wide uppercase">BoliFlow Cafe</h1>
+      <p id="shop-sub" class="text-xs text-orange-100 mt-0.5">Digital E-Receipt</p>
+    </div>
+
+    <!-- Content Area -->
+    <div class="p-6 space-y-4 text-xs">
+      <!-- Order Metadata -->
+      <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-1.5">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 font-bold uppercase text-[10px]">Order No</span>
+          <span id="order-no" class="font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">#—</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 font-bold uppercase text-[10px]">Date & Time</span>
+          <span id="order-date" class="text-slate-700 font-semibold">—</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 font-bold uppercase text-[10px]">Mode</span>
+          <span id="order-mode" class="font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded text-[11px]">Dine-In</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 font-bold uppercase text-[10px]">Customer</span>
+          <span id="customer-name" class="text-slate-800 font-semibold">Walk-in</span>
+        </div>
+      </div>
+
+      <!-- Items Section -->
+      <div>
+        <div class="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider mb-2 px-1">Order Items</div>
+        <div id="items-list" class="divide-y divide-dashed divide-slate-200 border-y border-dashed border-slate-200">
+          <!-- Rendered items -->
+        </div>
+      </div>
+
+      <!-- Financial Totals -->
+      <div class="space-y-1.5 pt-2">
+        <div class="flex justify-between text-slate-500">
+          <span>Subtotal</span>
+          <span id="subtotal" class="font-semibold text-slate-800">$0.00</span>
+        </div>
+        <div id="discount-row" class="hidden flex justify-between text-red-500 font-semibold">
+          <span>Discount</span>
+          <span id="discount">-$0.00</span>
+        </div>
+        <div id="tax-row" class="hidden flex justify-between text-slate-500">
+          <span id="tax-label">Tax</span>
+          <span id="tax" class="font-semibold text-slate-800">$0.00</span>
+        </div>
+        <div id="service-row" class="hidden flex justify-between text-slate-500">
+          <span>Service Charge</span>
+          <span id="service-charge" class="font-semibold text-slate-800">$0.00</span>
+        </div>
+        <div id="tip-row" class="hidden flex justify-between text-slate-700 font-bold">
+          <span>Staff Tip / Gratuity</span>
+          <span id="tip">$0.00</span>
+        </div>
+        <div class="border-t-2 border-slate-900 pt-2 flex justify-between items-center text-base font-black text-slate-950">
+          <span>TOTAL PAID</span>
+          <span id="total" class="text-orange-600">$0.00</span>
+        </div>
+        <div class="flex justify-between text-[11px] text-slate-400 pt-1">
+          <span>Payment: <strong id="payment-method" class="text-slate-700 uppercase">CASH</strong></span>
+          <span class="text-emerald-600 font-bold">✓ PAID & VERIFIED</span>
+        </div>
+      </div>
+
+      <!-- Loyalty Points Banner -->
+      <div id="loyalty-banner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3 text-amber-900 text-xs space-y-1">
+        <div class="flex justify-between font-bold">
+          <span>⭐ Loyalty Points Earned:</span>
+          <span id="loyalty-earned">+0 pts</span>
+        </div>
+        <div id="loyalty-bal-row" class="flex justify-between text-[11px] text-amber-700">
+          <span>Current Loyalty Balance:</span>
+          <span id="loyalty-balance">0 pts</span>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="text-center pt-4 border-t border-dashed border-slate-200 text-[11px] text-slate-400">
+        <p class="font-bold text-slate-600">Thank you for dining with us!</p>
+        <p class="mt-0.5">Powered by BoliFlow SaaS POS</p>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="pt-2 flex gap-2">
+        <button onclick="window.print()" class="flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1">
+          <span>🖨️ Print / Save PDF</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const symbol = urlParams.get('cur') || '$';
+
+      function fmt(val) {
+        const n = parseFloat(val) || 0;
+        return symbol + n.toFixed(2);
+      }
+
+      const shopName = urlParams.get('shop') || 'BoliFlow Cafe';
+      document.getElementById('shop-name').textContent = shopName;
+
+      const orderNo = urlParams.get('orderNo') || urlParams.get('id') || 'RECEIPT';
+      document.getElementById('order-no').textContent = '#' + orderNo;
+
+      const orderDate = urlParams.get('date') ? new Date(urlParams.get('date')).toLocaleString() : new Date().toLocaleString();
+      document.getElementById('order-date').textContent = orderDate;
+
+      const mode = urlParams.get('mode') || 'TAKEOUT';
+      const table = urlParams.get('table');
+      document.getElementById('order-mode').textContent = mode + (table ? ' (' + table + ')' : '');
+
+      const customer = urlParams.get('cust') || 'Walk-in';
+      document.getElementById('customer-name').textContent = customer;
+
+      // Amounts
+      const sub = parseFloat(urlParams.get('sub')) || 0;
+      document.getElementById('subtotal').textContent = fmt(sub);
+
+      const disc = parseFloat(urlParams.get('disc')) || 0;
+      if (disc > 0) {
+        document.getElementById('discount-row').classList.remove('hidden');
+        document.getElementById('discount').textContent = '-' + fmt(disc);
+      }
+
+      const tax = parseFloat(urlParams.get('tax')) || 0;
+      if (tax > 0) {
+        document.getElementById('tax-row').classList.remove('hidden');
+        document.getElementById('tax').textContent = fmt(tax);
+        if (urlParams.get('taxLbl')) {
+          document.getElementById('tax-label').textContent = urlParams.get('taxLbl');
+        }
+      }
+
+      const sc = parseFloat(urlParams.get('sc')) || 0;
+      if (sc > 0) {
+        document.getElementById('service-row').classList.remove('hidden');
+        document.getElementById('service-charge').textContent = fmt(sc);
+      }
+
+      const tip = parseFloat(urlParams.get('tip')) || 0;
+      if (tip > 0) {
+        document.getElementById('tip-row').classList.remove('hidden');
+        document.getElementById('tip').textContent = fmt(tip);
+      }
+
+      const total = parseFloat(urlParams.get('tot')) || (sub - disc + tax + sc + tip);
+      document.getElementById('total').textContent = fmt(total);
+
+      const method = urlParams.get('pay') || 'CASH';
+      document.getElementById('payment-method').textContent = method;
+
+      // Loyalty
+      const earnedPts = parseInt(urlParams.get('pts'), 10) || 0;
+      const balPts = urlParams.get('bal');
+      if (earnedPts > 0 || balPts != null) {
+        document.getElementById('loyalty-banner').classList.remove('hidden');
+        document.getElementById('loyalty-earned').textContent = '+' + earnedPts + ' pts';
+        if (balPts != null) {
+          document.getElementById('loyalty-balance').textContent = balPts + ' pts';
+        } else {
+          document.getElementById('loyalty-bal-row').classList.add('hidden');
+        }
+      }
+
+      // Items parsing
+      const itemsContainer = document.getElementById('items-list');
+      const rawItems = urlParams.get('items');
+      if (rawItems) {
+        try {
+          const parsed = JSON.parse(decodeURIComponent(rawItems));
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            itemsContainer.innerHTML = parsed.map(it => `
+              <div class="py-2 flex justify-between items-start">
+                <div>
+                  <div class="font-bold text-slate-800">${it.qty || 1}x ${it.name}${it.var ? ' (' + it.var + ')' : ''}</div>
+                  ${it.mods ? '<div class="text-[10px] text-amber-800 font-semibold">' + it.mods + '</div>' : ''}
+                </div>
+                <div class="font-bold text-slate-900">${fmt(it.total || it.price)}</div>
+              </div>
+            `).join('');
+          }
+        } catch (e) {
+          console.warn('Could not parse items:', e);
+        }
+      }
+      if (!itemsContainer.innerHTML.trim()) {
+        itemsContainer.innerHTML = '<div class="py-3 text-center text-slate-400">Order details verified</div>';
+      }
+    })();
+  </script>
+</body>
+</html>

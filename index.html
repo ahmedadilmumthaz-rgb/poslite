@@ -3,16 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>BoliPOS Lite - Micro SaaS Point of Sale</title>
   
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS (vendored) -->
+  <script src="vendor/tailwind-3.4.17.js"></script>
   
-  <!-- Chart.js for Reports Analytics -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Chart.js (vendored) -->
+  <script src="vendor/chart.umd.min.js"></script>
 
-  <!-- html2canvas for receipt JPG export -->
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <!-- html2canvas (vendored) -->
+  <script src="vendor/html2canvas.min.js"></script>
+
+  <!-- jsPDF + autoTable (vendored) -->
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="vendor/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- QRCode.js (vendored) -->
+  <script src="vendor/qrcode.min.js"></script>
 
   <!-- Google Fonts (Inter) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -72,6 +80,11 @@
             <span class="sidebar-text-content">Orders</span>
           </button>
 
+          <button data-route="customers" class="nav-link-btn w-full h-12 rounded-2xl text-slate-500 hover:bg-slate-100 font-semibold flex items-center gap-3 px-4 transition">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+            <span class="sidebar-text-content">Customers</span>
+          </button>
+
           <button data-route="products" class="nav-link-btn w-full h-12 rounded-2xl text-slate-500 hover:bg-slate-100 font-semibold flex items-center gap-3 px-4 transition">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
             <span class="sidebar-text-content">Products</span>
@@ -80,6 +93,11 @@
           <button data-route="categories" class="nav-link-btn w-full h-12 rounded-2xl text-slate-500 hover:bg-slate-100 font-semibold flex items-center gap-3 px-4 transition">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
             <span class="sidebar-text-content">Categories</span>
+          </button>
+
+          <button data-route="expenses" class="nav-link-btn w-full h-12 rounded-2xl text-slate-500 hover:bg-slate-100 font-semibold flex items-center gap-3 px-4 transition">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+            <span class="sidebar-text-content">Expenses</span>
           </button>
 
           <button data-route="reports" class="nav-link-btn w-full h-12 rounded-2xl text-slate-500 hover:bg-slate-100 font-semibold flex items-center gap-3 px-4 transition">

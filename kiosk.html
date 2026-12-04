@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full select-none">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Customer Touch Kiosk | BoliFlow</title>
+  <script src="vendor/tailwind-3.4.17.js"></script>
+  <!-- QRCode.js (vendored) -->
+  <script src="vendor/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    @keyframes pulse-gentle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.03); opacity: 0.9; } }
+    .animate-pulse-gentle { animation: pulse-gentle 2.5s ease-in-out infinite; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="h-full bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
+
+  <!-- ========================================================================= -->
+  <!-- 1. ATTRACT / SCREENSAVER LOOP -->
+  <!-- ========================================================================= -->
+  <div id="screen-attract" class="fixed inset-0 z-50 flex flex-col justify-between p-8 sm:p-12 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 cursor-pointer overflow-hidden transition-opacity duration-500">
+    <!-- Ambient Background Graphic -->
+    <div class="absolute inset-0 opacity-20 pointer-events-none">
+      <img
+        src="https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1600&q=80"
+        alt="Cafe Atmosphere"
+        class="w-full h-full object-cover"
+      />
+      <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent"></div>
+    </div>
+
+    <!-- Attract Header -->
+    <div class="relative z-10 flex items-center justify-between">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-400 text-white flex items-center justify-center font-black text-2xl shadow-xl shadow-orange-500/30">
+          ☕
+        </div>
+        <div>
+          <h1 class="text-xl font-black text-white tracking-tight">BoliFlow Café & Roastery</h1>
+          <p class="text-xs font-bold text-orange-400 tracking-wider uppercase">Self-Service Express Ordering</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-xs text-slate-300 font-bold backdrop-blur-md">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>Touch Kiosk Ready</span>
+      </div>
+    </div>
+
+    <!-- Attract Hero Center Message -->
+    <div class="relative z-10 my-auto text-center max-w-2xl mx-auto space-y-6">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-extrabold tracking-wide uppercase">
+        <span>✨ Handcrafted Croissants, Pastries & Espresso</span>
+      </div>
+
+      <h2 class="text-5xl sm:text-6xl font-black tracking-tight text-white leading-tight">
+        Order Your Favorites <br/>
+        <span class="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-orange-500">
+          Fresh in Seconds
+        </span>
+      </h2>
+
+      <p class="text-slate-400 text-base font-medium max-w-lg mx-auto">
+        Browse our artisanal menu, customize your coffee, or bundle a value meal deal with instant touch ordering.
+      </p>
+
+      <!-- Animated Touch Prompt -->
+      <div class="pt-6 animate-pulse-gentle">
+        <div class="inline-flex items-center gap-4 px-8 py-5 rounded-3xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-xl shadow-2xl shadow-orange-500/40 hover:scale-105 transition transform">
+          <span class="text-3xl">👆</span>
+          <span>TOUCH SCREEN TO ORDER</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Attract Footer: Multi-lingual Welcome -->
+    <div class="relative z-10 flex items-center justify-between text-xs text-slate-500 border-t border-slate-900 pt-6">
+      <span>Welcome • Bienvenue • Bienvenidos • Willkommen • أهلاً وسهلاً • 欢迎</span>
+      <span>Terminal #K-01 · Fast & Contactless</span>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 2. DINING MODE SELECTION SCREEN -->
+  <!-- ========================================================================= -->
+  <div id="screen-dining-mode" class="hidden fixed inset-0 z-40 flex flex-col justify-between p-8 sm:p-12 bg-slate-950 overflow-y-auto">
+    <!-- Header -->
+    <div class="flex items-center justify-between">
+      <button id="dining-back-btn" class="h-12 px-5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-300 font-bold text-xs flex items-center gap-2 hover:bg-slate-800 transition">
+        <span>←</span>
+        <span>Back to Start</span>
+      </button>
+      <div class="text-center">
+        <h2 class="text-2xl font-black text-white">How will you be dining today?</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Select your preferred dining mode</p>
+      </div>
+      <div class="w-24"></div>
+    </div>
+
+    <!-- Dining Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl w-full mx-auto my-auto">
+      <!-- Dine In Option -->
+      <div
+        id="mode-card-dine-in"
+        class="group p-8 rounded-3xl bg-slate-900/90 border-2 border-slate-800 hover:border-orange-500 hover:bg-slate-900 transition duration-300 cursor-pointer flex flex-col justify-between shadow-2xl hover:shadow-orange-500/10"
+      >
+        <div class="text-center space-y-4">
+          <div class="w-24 h-24 rounded-3xl bg-orange-500/20 text-orange-400 flex items-center justify-center text-5xl mx-auto group-hover:scale-110 transition duration-300">
+            🍽️
+          </div>
+          <div>
+            <h3 class="text-3xl font-black text-white group-hover:text-orange-400 transition">Dine In</h3>
+            <p class="text-sm text-slate-400 mt-2 max-w-xs mx-auto">
+              Enjoy your food in our dining room or outdoor patio. We will bring your order to your table or buzzer.
+            </p>
+          </div>
+        </div>
+
+        <!-- Table / Buzzer Input -->
+        <div class="mt-6 pt-6 border-t border-slate-800 space-y-3">
+          <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
+            Table Number or Buzzer Tent # (Optional)
+          </label>
+          <input
+            id="kiosk-table-input"
+            type="text"
+            placeholder="e.g. Table 4 or Buzzer 12"
+            class="w-full h-12 px-4 rounded-2xl bg-slate-950 border border-slate-700 text-white font-bold text-center text-sm focus:outline-none focus:border-orange-500"
+          />
+          <button
+            id="choose-dine-in-btn"
+            class="w-full h-14 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-black text-base transition shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2"
+          >
+            <span>Select Dine-In</span>
+            <span>→</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Takeout Option -->
+      <div
+        id="mode-card-takeout"
+        class="group p-8 rounded-3xl bg-slate-900/90 border-2 border-slate-800 hover:border-orange-500 hover:bg-slate-900 transition duration-300 cursor-pointer flex flex-col justify-between shadow-2xl hover:shadow-orange-500/10"
+      >
+        <div class="text-center space-y-4">
+          <div class="w-24 h-24 rounded-3xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-5xl mx-auto group-hover:scale-110 transition duration-300">
+            🛍️
+          </div>
+          <div>
+            <h3 class="text-3xl font-black text-white group-hover:text-amber-400 transition">Takeout / To-Go</h3>
+            <p class="text-sm text-slate-400 mt-2 max-w-xs mx-auto">
+              Packaged in bags and to-go cups for express pickup at the beverage counter.
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-6 border-t border-slate-800">
+          <button
+            id="choose-takeout-btn"
+            class="w-full h-14 rounded-2xl bg-slate-800 hover:bg-orange-500 hover:text-white active:scale-95 text-slate-200 font-black text-base transition shadow-lg flex items-center justify-center gap-2"
+          >
+            <span>Select Takeout</span>
+            <span>→</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="text-center text-xs text-slate-500">
+      Need dietary assistance? Please speak with our barista team at the counter.
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 3. MAIN TOUCH MENU INTERFACE -->
+  <!-- ========================================================================= -->
+  <div id="screen-menu" class="hidden flex-1 flex flex-col overflow-hidden">
+    <!-- Topbar -->
+    <header class="h-16 px-6 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-orange-500 text-white flex items-center justify-center font-black text-xl shadow-md">
+          ☕
+        </div>
+        <div>
+          <h1 class="text-sm font-extrabold text-white">BoliFlow Self-Order</h1>
+          <div class="flex items-center gap-2">
+            <span id="kiosk-mode-badge" class="px-2 py-0.2 rounded-full text-[10px] font-black bg-orange-500/20 text-orange-400 border border-orange-500/30">
+              🍽️ Dine-In
+            </span>
+            <span id="kiosk-table-badge" class="text-[11px] text-slate-400 font-bold"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- Inactivity Timeout Badge -->
+        <div class="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400">
+          <span>⏳ Timeout:</span>
+          <span id="kiosk-timer-seconds" class="font-bold text-amber-400">45s</span>
+        </div>
+
+        <!-- Cancel / Start Over Button -->
+        <button id="kiosk-reset-btn" class="h-9 px-3 rounded-xl bg-slate-800 hover:bg-red-500 hover:text-white text-slate-400 font-bold text-xs transition cursor-pointer">
+          Start Over ✕
+        </button>
+      </div>
+    </header>
+
+    <!-- Content: Sidebar Categories + Product Grid -->
+    <div class="flex-1 flex overflow-hidden">
+      <!-- Left Category Sidebar -->
+      <aside class="w-48 sm:w-56 bg-slate-900/90 border-r border-slate-800 p-3 space-y-1.5 overflow-y-auto no-scrollbar shrink-0">
+        <div class="text-[10px] font-black uppercase text-slate-500 px-3 py-1 tracking-wider">Menu Categories</div>
+        <div id="kiosk-category-list" class="space-y-1">
+          <!-- Rendered via JS -->
+        </div>
+      </aside>
+
+      <!-- Right Main Menu Area -->
+      <main class="flex-1 flex flex-col overflow-hidden bg-slate-950 p-4 sm:p-6">
+        <!-- Dietary Filter Pills -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-3 shrink-0 no-scrollbar">
+          <span class="text-xs font-bold text-slate-400 whitespace-nowrap mr-1">Dietary:</span>
+          <button data-diet-filter="ALL" class="h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-orange-500 text-white shadow-sm">
+            All Items
+          </button>
+          <button data-diet-filter="VEGAN" class="h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800">
+            🌱 Vegan
+          </button>
+          <button data-diet-filter="GF" class="h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800">
+            🌾 Gluten-Free
+          </button>
+          <button data-diet-filter="HALAL" class="h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800">
+            🌙 Halal
+          </button>
+          <button data-diet-filter="NUT_FREE" class="h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800">
+            🥜 Nut-Free
+          </button>
+        </div>
+
+        <!-- Product Cards Grid -->
+        <div id="kiosk-product-grid" class="flex-1 overflow-y-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pr-1 pb-24">
+          <!-- Rendered dynamically -->
+        </div>
+      </main>
+    </div>
+
+    <!-- Floating Bottom Touch Cart Bar -->
+    <div id="kiosk-cart-bar" class="fixed bottom-0 left-0 right-0 z-30 p-4 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 flex items-center justify-between shadow-2xl">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-2xl bg-orange-500 text-white font-black text-lg flex items-center justify-center shadow-lg shadow-orange-500/30">
+          <span id="kiosk-cart-count">0</span>
+        </div>
+        <div>
+          <span class="text-xs text-slate-400 block font-bold">Total Selected:</span>
+          <span id="kiosk-cart-total-text" class="text-xl font-black text-white">$0.00</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button
+          id="kiosk-view-cart-btn"
+          class="h-12 px-6 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-black text-sm transition shadow-lg shadow-orange-500/25 flex items-center gap-2 cursor-pointer"
+        >
+          <span>View Order & Pay</span>
+          <span>🛒</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 4. TOUCH CART REVIEW MODAL -->
+  <!-- ========================================================================= -->
+  <div id="screen-cart-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col max-h-[90vh] shadow-2xl">
+      <!-- Header -->
+      <div class="flex items-center justify-between pb-4 border-b border-slate-800 shrink-0">
+        <div>
+          <h2 class="text-xl font-black text-white">Review Your Order</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Adjust items, select tip, and proceed to payment</p>
+        </div>
+        <button id="close-cart-modal-btn" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center justify-center cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <!-- Items List -->
+      <div id="kiosk-cart-items-list" class="flex-1 overflow-y-auto py-4 space-y-3 pr-1">
+        <!-- Rendered via JS -->
+      </div>
+
+      <!-- Tip Presets -->
+      <div class="pt-3 border-t border-slate-800 shrink-0">
+        <label class="block text-xs font-bold text-slate-400 mb-2">Add Barista Tip (Optional):</label>
+        <div class="grid grid-cols-4 gap-2">
+          <button data-kiosk-tip="0" class="h-10 rounded-xl font-bold text-xs transition border border-orange-500 bg-orange-500/20 text-orange-300">
+            No Tip
+          </button>
+          <button data-kiosk-tip="10" class="h-10 rounded-xl font-bold text-xs transition border border-slate-800 bg-slate-800/60 text-slate-300 hover:bg-slate-800">
+            10%
+          </button>
+          <button data-kiosk-tip="15" class="h-10 rounded-xl font-bold text-xs transition border border-slate-800 bg-slate-800/60 text-slate-300 hover:bg-slate-800">
+            15%
+          </button>
+          <button data-kiosk-tip="20" class="h-10 rounded-xl font-bold text-xs transition border border-slate-800 bg-slate-800/60 text-slate-300 hover:bg-slate-800">
+            20%
+          </button>
+        </div>
+      </div>
+
+      <!-- Cart Calculations Footer -->
+      <div class="pt-4 border-t border-slate-800 space-y-2 shrink-0">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>Subtotal:</span>
+          <span id="kiosk-calc-subtotal" class="font-bold text-white">$0.00</span>
+        </div>
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>Tax (GST/VAT):</span>
+          <span id="kiosk-calc-tax" class="font-bold text-white">$0.00</span>
+        </div>
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>Tip:</span>
+          <span id="kiosk-calc-tip" class="font-bold text-white">$0.00</span>
+        </div>
+        <div class="flex justify-between text-base font-black text-white pt-2 border-t border-slate-800">
+          <span>Total Due:</span>
+          <span id="kiosk-calc-grand-total" class="text-2xl text-orange-400">$0.00</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 pt-3">
+          <button id="cart-add-more-btn" class="h-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition cursor-pointer">
+            + Add More Items
+          </button>
+          <button id="cart-proceed-pay-btn" class="h-13 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-black text-sm transition shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2 cursor-pointer">
+            <span>Pay Now</span>
+            <span>💳</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 5. TOUCH PAYMENT STATION -->
+  <!-- ========================================================================= -->
+  <div id="screen-payment" class="hidden fixed inset-0 z-50 flex flex-col justify-between p-8 sm:p-12 bg-slate-950 overflow-y-auto">
+    <div class="flex items-center justify-between">
+      <button id="payment-back-btn" class="h-12 px-5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-300 font-bold text-xs flex items-center gap-2 hover:bg-slate-800 transition">
+        <span>←</span>
+        <span>Back to Order</span>
+      </button>
+      <div class="text-center">
+        <h2 class="text-2xl font-black text-white">Payment Station</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Please choose your payment method below</p>
+      </div>
+      <div class="w-24"></div>
+    </div>
+
+    <!-- Payment Choices -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl w-full mx-auto my-auto">
+      <!-- Contactless Tap Card -->
+      <div class="p-8 rounded-3xl bg-slate-900 border-2 border-indigo-500/40 hover:border-indigo-500 transition duration-300 text-center flex flex-col justify-between shadow-2xl">
+        <div class="space-y-4">
+          <div class="w-24 h-24 rounded-3xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-5xl mx-auto animate-pulse-gentle">
+            💳
+          </div>
+          <div>
+            <h3 class="text-2xl font-black text-white">Tap Card / Contactless</h3>
+            <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+              Tap Visa, MasterCard, Amex, Apple Pay, or Google Pay on the PIN pad reader.
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-8 pt-6 border-t border-slate-800 space-y-3">
+          <div class="text-xs text-slate-400">Total Charge:</div>
+          <div id="kiosk-card-charge-amount" class="text-3xl font-black text-white font-mono">$0.00</div>
+          <button
+            id="simulate-card-tap-btn"
+            class="w-full h-14 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-black text-sm transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Tap Card to Pay (Simulate)</span>
+            <span>⚡</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- QR Mobile Pay -->
+      <div class="p-8 rounded-3xl bg-slate-900 border-2 border-emerald-500/40 hover:border-emerald-500 transition duration-300 text-center flex flex-col justify-between shadow-2xl">
+        <div class="space-y-4">
+          <div class="w-24 h-24 rounded-3xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-5xl mx-auto">
+            📱
+          </div>
+          <div>
+            <h3 class="text-2xl font-black text-white">Scan QR Code Pay</h3>
+            <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+              Scan with your banking or payment app to complete instant transfer.
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-6 border-t border-slate-800 space-y-3 flex flex-col items-center">
+          <div id="kiosk-qr-container" class="p-3 bg-white rounded-2xl shadow-md">
+            <canvas id="kiosk-qr-canvas" class="w-36 h-36"></canvas>
+          </div>
+          <button
+            id="simulate-qr-pay-btn"
+            class="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-xs transition shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Simulate QR Payment Approval</span>
+            <span>✓</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-center text-xs text-slate-500">
+      Transactions are secured and end-to-end encrypted.
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 6. ORDER CONFIRMATION & DIGITAL TICKET CHIT -->
+  <!-- ========================================================================= -->
+  <div id="screen-success" class="hidden fixed inset-0 z-50 flex flex-col justify-between p-8 sm:p-12 bg-gradient-to-b from-slate-950 via-emerald-950/40 to-slate-950 overflow-y-auto text-center">
+    <div></div>
+
+    <div class="max-w-xl w-full mx-auto space-y-6">
+      <div class="w-24 h-24 rounded-full bg-emerald-500/20 text-emerald-400 border-2 border-emerald-500/40 flex items-center justify-center text-5xl mx-auto shadow-2xl shadow-emerald-500/30 animate-pulse-gentle">
+        ✓
+      </div>
+
+      <div>
+        <span class="text-xs font-black uppercase text-emerald-400 tracking-widest block mb-1">Payment Approved</span>
+        <h2 class="text-4xl font-black text-white">Order Placed Successfully!</h2>
+        <p class="text-sm text-slate-400 mt-1">Please take your table tent or buzzer. We are preparing your order.</p>
+      </div>
+
+      <!-- Ticket Card -->
+      <div class="p-6 bg-slate-900 border border-slate-800 rounded-3xl text-left shadow-2xl space-y-4">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <span class="text-[10px] uppercase font-bold text-slate-500 block">Your Order Number</span>
+            <span id="success-order-id" class="text-3xl font-black text-orange-400 font-mono">#K-108</span>
+          </div>
+          <div class="text-right">
+            <span id="success-dining-mode" class="px-2.5 py-1 rounded-full text-xs font-black bg-orange-500/20 text-orange-300 border border-orange-500/30 block">
+              🍽️ Dine-In
+            </span>
+            <span id="success-table-text" class="text-xs text-slate-400 font-bold mt-1 block"></span>
+          </div>
+        </div>
+
+        <div id="success-items-list" class="space-y-1.5 max-h-48 overflow-y-auto text-xs text-slate-300">
+          <!-- Rendered via JS -->
+        </div>
+
+        <div class="pt-3 border-t border-slate-800 flex justify-between font-black text-sm text-white">
+          <span>Amount Paid:</span>
+          <span id="success-total-paid" class="text-emerald-400 font-mono">$0.00</span>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <p class="text-xs text-slate-400">
+          Screen will automatically reset in <strong id="success-countdown" class="text-white font-mono">15s</strong>
+        </p>
+        <button
+          id="finish-order-btn"
+          class="h-14 px-8 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-black text-sm transition shadow-xl shadow-emerald-500/30 cursor-pointer"
+        >
+          Finished / New Customer
+        </button>
+      </div>
+    </div>
+
+    <div class="text-xs text-slate-500">
+      Thank you for visiting BoliFlow Café! Have a wonderful day.
+    </div>
+  </div>
+
+  <!-- Item Modifier / Customization Modal for Kiosk -->
+  <div id="kiosk-modifier-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col max-h-[90vh] shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h3 id="mod-modal-title" class="text-lg font-black text-white">Customize Item</h3>
+          <p id="mod-modal-subtitle" class="text-xs text-slate-400">Select options below</p>
+        </div>
+        <button id="close-mod-modal-btn" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="mod-modal-content" class="flex-1 overflow-y-auto py-4 space-y-4">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <div class="pt-4 border-t border-slate-800 flex items-center justify-between">
+        <span id="mod-modal-price" class="text-xl font-black text-orange-400">$0.00</span>
+        <button id="mod-modal-add-btn" class="h-12 px-6 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs transition shadow-md">
+          Add to Order ✨
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KIOSK APPLICATION LOGIC -->
+  <script type="module">
+    import { store } from './js/store.js';
+    import { formatCurrency } from './js/utils/formatters.js';
+    import { bus, EVENTS } from './src/core/events.js';
+    import { openComboModal } from './src/modules/pos/combo-modal.js';
+
+    // Kiosk App State
+    const state = {
+      orderType: 'DINE_IN',
+      tableOrBuzzer: '',
+      activeCategory: 'cat-all',
+      activeDietary: 'ALL',
+      cartItems: [],
+      tipPercent: 0,
+      inactivitySeconds: 45,
+      inactivityTimer: null,
+      currentModProduct: null,
+      selectedModifiers: [],
+    };
+
+    const symbol = store.settings?.currencySymbol || '$';
+
+    // ── Web Audio Chimes ──
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSuccessChime() {
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, now); // C5
+        osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.1); // E5
+        osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.2); // G5
+        osc.frequency.exponentialRampToValueAtTime(1046.50, now + 0.35); // C6
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.6);
+      } catch (e) {}
+    }
+
+    // ── Inactivity Auto-Reset Engine ──
+    function resetInactivityTimer() {
+      state.inactivitySeconds = 45;
+      updateTimerDisplay();
+    }
+
+    function startInactivityEngine() {
+      if (state.inactivityTimer) clearInterval(state.inactivityTimer);
+      state.inactivityTimer = setInterval(() => {
+        const screensaver = document.getElementById('screen-attract');
+        if (!screensaver.classList.contains('hidden')) return; // Already on screensaver
+
+        state.inactivitySeconds -= 1;
+        updateTimerDisplay();
+
+        if (state.inactivitySeconds <= 0) {
+          returnToAttract();
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const el = document.getElementById('kiosk-timer-seconds');
+      if (el) el.textContent = `${state.inactivitySeconds}s`;
+    }
+
+    // Reset timer on any touch or click
+    window.addEventListener('click', resetInactivityTimer, { passive: true });
+    window.addEventListener('touchstart', resetInactivityTimer, { passive: true });
+
+    function returnToAttract() {
+      state.cartItems = [];
+      state.tipPercent = 0;
+      state.tableOrBuzzer = '';
+      hideAllScreens();
+      document.getElementById('screen-attract').classList.remove('hidden');
+    }
+
+    function hideAllScreens() {
+      ['screen-attract', 'screen-dining-mode', 'screen-menu', 'screen-payment', 'screen-success'].forEach(id => {
+        document.getElementById(id)?.classList.add('hidden');
+      });
+      document.getElementById('screen-cart-modal')?.classList.add('hidden');
+      document.getElementById('kiosk-modifier-modal')?.classList.add('hidden');
+    }
+
+    // ── Screen Transitions ──
+    document.getElementById('screen-attract')?.addEventListener('click', () => {
+      hideAllScreens();
+      document.getElementById('screen-dining-mode').classList.remove('hidden');
+      resetInactivityTimer();
+    });
+
+    document.getElementById('dining-back-btn')?.addEventListener('click', () => {
+      returnToAttract();
+    });
+
+    document.getElementById('choose-dine-in-btn')?.addEventListener('click', () => {
+      state.orderType = 'DINE_IN';
+      state.tableOrBuzzer = document.getElementById('kiosk-table-input').value.trim() || 'Table Open';
+      goToMenu();
+    });
+
+    document.getElementById('choose-takeout-btn')?.addEventListener('click', () => {
+      state.orderType = 'TAKEOUT';
+      state.tableOrBuzzer = 'Express Takeout';
+      goToMenu();
+    });
+
+    function goToMenu() {
+      hideAllScreens();
+      document.getElementById('screen-menu').classList.remove('hidden');
+      document.getElementById('kiosk-mode-badge').textContent = state.orderType === 'DINE_IN' ? '🍽️ Dine-In' : '🛍️ Takeout';
+      document.getElementById('kiosk-table-badge').textContent = state.tableOrBuzzer ? `(${state.tableOrBuzzer})` : '';
+      renderCategories();
+      renderProducts();
+      updateCartDisplay();
+      resetInactivityTimer();
+    }
+
+    document.getElementById('kiosk-reset-btn')?.addEventListener('click', () => {
+      if (state.cartItems.length > 0) {
+        if (confirm('Cancel your current order and start over?')) {
+          returnToAttract();
+        }
+      } else {
+        returnToAttract();
+      }
+    });
+
+    // ── Categories ──
+    function renderCategories() {
+      const container = document.getElementById('kiosk-category-list');
+      if (!container) return;
+
+      const categories = [
+        { id: 'cat-all', name: 'All Items', icon: '⚡' },
+        { id: 'cat-combos', name: '🌟 Meal Deals', icon: '✨' },
+        ...store.categories.filter(c => c.id !== 'cat-all').map(c => ({
+          id: c.id,
+          name: c.name,
+          icon: c.id === 'cat-coffee' ? '☕' : c.id === 'cat-croissant' ? '🥐' : c.id === 'cat-waffle' ? '🧇' : c.id === 'cat-icecream' ? '🍨' : '🥤'
+        }))
+      ];
+
+      container.innerHTML = categories.map(cat => {
+        const active = cat.id === state.activeCategory;
+        return `
+          <button
+            data-cat-id="${cat.id}"
+            class="w-full h-12 px-3.5 rounded-2xl font-bold text-xs flex items-center gap-3 transition cursor-pointer text-left ${
+              active
+                ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20 font-black'
+                : 'text-slate-300 hover:bg-slate-800'
+            }"
+          >
+            <span class="text-base">${cat.icon}</span>
+            <span class="truncate">${cat.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-cat-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeCategory = btn.getAttribute('data-cat-id');
+          renderCategories();
+          renderProducts();
+        });
+      });
+    }
+
+    // ── Dietary Filters ──
+    document.querySelectorAll('[data-diet-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeDietary = btn.getAttribute('data-diet-filter');
+        document.querySelectorAll('[data-diet-filter]').forEach(b => {
+          b.className = 'h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800';
+        });
+        btn.className = 'h-9 px-3.5 rounded-xl font-bold text-xs transition shrink-0 cursor-pointer bg-orange-500 text-white shadow-sm';
+        renderProducts();
+      });
+    });
+
+    // ── Products & Combos Grid ──
+    function renderProducts() {
+      const grid = document.getElementById('kiosk-product-grid');
+      if (!grid) return;
+
+      if (state.activeCategory === 'cat-combos') {
+        const combos = store.getComboDeals ? store.getComboDeals() : [];
+        grid.innerHTML = combos.map(combo => `
+          <div class="p-3.5 rounded-3xl bg-slate-900 border border-purple-500/30 flex flex-col justify-between hover:border-purple-400 transition shadow-lg group">
+            <div>
+              <div class="relative h-44 rounded-2xl overflow-hidden mb-3">
+                <img src="${combo.image}" alt="${combo.name}" class="w-full h-full object-cover group-hover:scale-105 transition" />
+                <span class="absolute top-2 left-2 bg-purple-600/90 text-white text-[10px] font-black px-2 py-0.5 rounded-lg">
+                  ✨ ${combo.badge || 'Value Deal'}
+                </span>
+                ${combo.savingsEstimate ? `
+                  <span class="absolute top-2 right-2 bg-emerald-600/90 text-white text-[10px] font-black px-2 py-0.5 rounded-lg">
+                    Save ~${formatCurrency(combo.savingsEstimate, symbol)}
+                  </span>
+                ` : ''}
+              </div>
+              <h3 class="font-extrabold text-sm text-white line-clamp-1">${combo.name}</h3>
+              <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">${combo.description}</p>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <span class="text-lg font-black text-purple-400">${formatCurrency(combo.comboPrice, symbol)}</span>
+              <button
+                data-kiosk-combo-id="${combo.id}"
+                class="h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-95 text-white font-extrabold text-xs transition shadow-md cursor-pointer"
+              >
+                Build Combo ✨
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        grid.querySelectorAll('[data-kiosk-combo-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const cid = btn.getAttribute('data-kiosk-combo-id');
+            const combo = combos.find(c => c.id === cid);
+            if (combo) {
+              openComboModal(combo, {
+                onAdded: () => {
+                  // Sync kiosk cart from store cart
+                  const last = store.cart.items[store.cart.items.length - 1];
+                  if (last) {
+                    state.cartItems.push({
+                      lineId: last.lineId,
+                      productId: last.comboId,
+                      name: last.comboName,
+                      price: last.price,
+                      qty: 1,
+                      isCombo: true,
+                      comboSelections: last.comboSelections,
+                    });
+                    updateCartDisplay();
+                  }
+                }
+              });
+            }
+          });
+        });
+        return;
+      }
+
+      // Filter regular products
+      const filtered = store.products.filter(p => {
+        if (!p.active) return false;
+        if (state.activeCategory !== 'cat-all' && p.categoryId !== state.activeCategory) return false;
+        if (state.activeDietary !== 'ALL') {
+          if (!p.dietaryTags || !p.dietaryTags.includes(state.activeDietary)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-16 text-center text-slate-500">
+            <div class="text-4xl mb-2">🔍</div>
+            <p class="text-sm font-bold">No products matching selected filters.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(prod => {
+        return `
+          <div class="p-3.5 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col justify-between hover:border-orange-500/50 transition shadow-lg group">
+            <div>
+              <div class="relative h-40 rounded-2xl overflow-hidden mb-3">
+                <img src="${prod.image}" alt="${prod.name}" class="w-full h-full object-cover group-hover:scale-105 transition" />
+                ${prod.isSignature ? `
+                  <span class="absolute top-2 left-2 bg-amber-500/90 text-white text-[10px] font-black px-2 py-0.5 rounded-lg">
+                    ✨ Signature
+                  </span>
+                ` : ''}
+                ${prod.dietaryTags && prod.dietaryTags.length > 0 ? `
+                  <div class="absolute bottom-2 left-2 flex gap-1">
+                    ${prod.dietaryTags.slice(0, 2).map(t => `
+                      <span class="bg-slate-950/80 backdrop-blur-sm text-slate-300 text-[9px] font-bold px-1.5 py-0.2 rounded">
+                        ${t}
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+              <h3 class="font-extrabold text-sm text-white line-clamp-1">${prod.name}</h3>
+              <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">${prod.description || ''}</p>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <div>
+                <span class="text-base font-black text-orange-400">${formatCurrency(prod.price, symbol)}</span>
+                <span class="text-[10px] text-slate-500">/${prod.unit || '1 pc'}</span>
+              </div>
+              <button
+                data-add-kiosk-prod="${prod.id}"
+                class="h-10 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-extrabold text-xs transition shadow-md cursor-pointer flex items-center gap-1"
+              >
+                <span>+ Add</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-add-kiosk-prod]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-add-kiosk-prod');
+          const prod = store.products.find(p => p.id === pid);
+          if (!prod) return;
+
+          // Check if item has modifiers (like coffee)
+          if (Array.isArray(prod.modifierGroupIds) && prod.modifierGroupIds.length > 0) {
+            openKioskModifierModal(prod);
+          } else {
+            addKioskCartItem({
+              lineId: `kiosk-line-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+              productId: prod.id,
+              name: prod.name,
+              price: prod.price,
+              qty: 1,
+              selectedModifiers: []
+            });
+          }
+        });
+      });
+    }
+
+    // ── Cart Operations ──
+    function addKioskCartItem(item) {
+      const existing = state.cartItems.find(i => i.productId === item.productId && !i.isCombo && (i.selectedModifiers || []).length === 0);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        state.cartItems.push(item);
+      }
+      playSuccessChime();
+      updateCartDisplay();
+    }
+
+    function calculateCart() {
+      const subtotal = state.cartItems.reduce((sum, i) => sum + (Number(i.price) * Number(i.qty)), 0);
+      const taxRate = Number(store.settings?.taxRate) || 6;
+      const tax = Math.round((subtotal * (taxRate / 100)) * 100) / 100;
+      const tipAmount = Math.round((subtotal * (state.tipPercent / 100)) * 100) / 100;
+      const grandTotal = Math.round((subtotal + tax + tipAmount) * 100) / 100;
+      const totalCount = state.cartItems.reduce((sum, i) => sum + Number(i.qty), 0);
+
+      return { subtotal, tax, tipAmount, grandTotal, totalCount };
+    }
+
+    function updateCartDisplay() {
+      const { subtotal, tax, tipAmount, grandTotal, totalCount } = calculateCart();
+
+      const countEl = document.getElementById('kiosk-cart-count');
+      const totalEl = document.getElementById('kiosk-cart-total-text');
+      if (countEl) countEl.textContent = totalCount;
+      if (totalEl) totalEl.textContent = formatCurrency(grandTotal, symbol);
+
+      // Modal calculations
+      const subEl = document.getElementById('kiosk-calc-subtotal');
+      const taxEl = document.getElementById('kiosk-calc-tax');
+      const tipEl = document.getElementById('kiosk-calc-tip');
+      const grandEl = document.getElementById('kiosk-calc-grand-total');
+      if (subEl) subEl.textContent = formatCurrency(subtotal, symbol);
+      if (taxEl) taxEl.textContent = formatCurrency(tax, symbol);
+      if (tipEl) tipEl.textContent = formatCurrency(tipAmount, symbol);
+      if (grandEl) grandEl.textContent = formatCurrency(grandTotal, symbol);
+    }
+
+    // ── Cart Review Modal ──
+    document.getElementById('kiosk-view-cart-btn')?.addEventListener('click', () => {
+      if (state.cartItems.length === 0) return;
+      renderCartModalItems();
+      updateCartDisplay();
+      document.getElementById('screen-cart-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('close-cart-modal-btn')?.addEventListener('click', () => {
+      document.getElementById('screen-cart-modal').classList.add('hidden');
+    });
+
+    document.getElementById('cart-add-more-btn')?.addEventListener('click', () => {
+      document.getElementById('screen-cart-modal').classList.add('hidden');
+    });
+
+    function renderCartModalItems() {
+      const container = document.getElementById('kiosk-cart-items-list');
+      if (!container) return;
+
+      container.innerHTML = state.cartItems.map(item => `
+        <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
+          <div class="flex-1 min-w-0">
+            <h4 class="font-extrabold text-sm text-white truncate">${item.name}</h4>
+            ${item.isCombo ? `
+              <span class="text-[10px] text-purple-400 font-bold block">✨ Combo Deal</span>
+            ` : ''}
+            ${item.selectedModifiers && item.selectedModifiers.length > 0 ? `
+              <div class="text-[10px] text-slate-400">
+                ${item.selectedModifiers.map(m => m.name).join(', ')}
+              </div>
+            ` : ''}
+            <span class="text-xs text-orange-400 font-bold font-mono">
+              ${formatCurrency(item.price * item.qty, symbol)} (${formatCurrency(item.price, symbol)} ea)
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 bg-slate-900 rounded-xl border border-slate-800 p-1">
+              <button data-cart-minus="${item.lineId}" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-sm flex items-center justify-center cursor-pointer">
+                -
+              </button>
+              <span class="w-6 text-center font-bold text-white text-sm font-mono">${item.qty}</span>
+              <button data-cart-plus="${item.lineId}" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-sm flex items-center justify-center cursor-pointer">
+                +
+              </button>
+            </div>
+            <button data-cart-remove="${item.lineId}" class="text-slate-500 hover:text-red-400 text-xs p-2">✕</button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('[data-cart-plus]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lid = btn.getAttribute('data-cart-plus');
+          const it = state.cartItems.find(i => i.lineId === lid);
+          if (it) it.qty += 1;
+          renderCartModalItems();
+          updateCartDisplay();
+        });
+      });
+
+      container.querySelectorAll('[data-cart-minus]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lid = btn.getAttribute('data-cart-minus');
+          const it = state.cartItems.find(i => i.lineId === lid);
+          if (it) {
+            it.qty -= 1;
+            if (it.qty <= 0) {
+              state.cartItems = state.cartItems.filter(i => i.lineId !== lid);
+            }
+          }
+          if (state.cartItems.length === 0) {
+            document.getElementById('screen-cart-modal').classList.add('hidden');
+          }
+          renderCartModalItems();
+          updateCartDisplay();
+        });
+      });
+
+      container.querySelectorAll('[data-cart-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lid = btn.getAttribute('data-cart-remove');
+          state.cartItems = state.cartItems.filter(i => i.lineId !== lid);
+          if (state.cartItems.length === 0) {
+            document.getElementById('screen-cart-modal').classList.add('hidden');
+          }
+          renderCartModalItems();
+          updateCartDisplay();
+        });
+      });
+    }
+
+    // ── Tip Selection ──
+    document.querySelectorAll('[data-kiosk-tip]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.tipPercent = parseInt(btn.getAttribute('data-kiosk-tip'), 10) || 0;
+        document.querySelectorAll('[data-kiosk-tip]').forEach(b => {
+          b.className = 'h-10 rounded-xl font-bold text-xs transition border border-slate-800 bg-slate-800/60 text-slate-300 hover:bg-slate-800';
+        });
+        btn.className = 'h-10 rounded-xl font-bold text-xs transition border border-orange-500 bg-orange-500/20 text-orange-300';
+        updateCartDisplay();
+      });
+    });
+
+    // ── Proceed to Payment ──
+    document.getElementById('cart-proceed-pay-btn')?.addEventListener('click', () => {
+      if (state.cartItems.length === 0) return;
+      document.getElementById('screen-cart-modal').classList.add('hidden');
+      hideAllScreens();
+      document.getElementById('screen-payment').classList.remove('hidden');
+
+      const { grandTotal } = calculateCart();
+      document.getElementById('kiosk-card-charge-amount').textContent = formatCurrency(grandTotal, symbol);
+
+      // Render Dynamic QR code for Mobile Pay
+      const qrCanvas = document.getElementById('kiosk-qr-canvas');
+      if (qrCanvas && window.QRCode) {
+        window.QRCode.toCanvas(qrCanvas, `https://boliflow.cafe/pay?amt=${grandTotal}&cur=USD&ord=K${Date.now().toString().slice(-4)}`, {
+          width: 144,
+          margin: 1,
+          color: { dark: '#020617', light: '#ffffff' }
+        });
+      }
+    });
+
+    document.getElementById('payment-back-btn')?.addEventListener('click', () => {
+      hideAllScreens();
+      document.getElementById('screen-menu').classList.remove('hidden');
+    });
+
+    // ── Simulate Payments ──
+    document.getElementById('simulate-card-tap-btn')?.addEventListener('click', () => {
+      processOrderPayment('CARD');
+    });
+
+    document.getElementById('simulate-qr-pay-btn')?.addEventListener('click', () => {
+      processOrderPayment('QR_PAY');
+    });
+
+    function processOrderPayment(method) {
+      const { subtotal, tax, tipAmount, grandTotal } = calculateCart();
+      const orderNum = `K-${Math.floor(100 + Math.random() * 900)}`;
+
+      const newOrder = {
+        id: `ORD-${orderNum}`,
+        orderNumber: orderNum,
+        timestamp: new Date().toISOString(),
+        outletId: 'outlet-1',
+        orderType: state.orderType,
+        tableId: state.tableOrBuzzer || 'Kiosk',
+        tableName: state.tableOrBuzzer || 'Kiosk Self-Order',
+        customerName: `Kiosk Guest (${orderNum})`,
+        items: state.cartItems.map(i => ({
+          productId: i.productId,
+          name: i.name,
+          qty: i.qty,
+          price: i.price,
+          total: i.price * i.qty,
+          isCombo: i.isCombo || false,
+          comboSelections: i.comboSelections || []
+        })),
+        subtotal,
+        tax,
+        serviceCharge: 0,
+        tip: tipAmount,
+        total: grandTotal,
+        paymentMethod: method === 'CARD' ? 'card' : 'qr',
+        status: 'READY'
+      };
+
+      // Commit to store
+      store.orders.unshift(newOrder);
+      store.lsSave('bolipos_orders_v1', store.orders);
+      bus.emit(EVENTS.ORDER_CREATED, newOrder);
+
+      playSuccessChime();
+
+      // Show Success Chit
+      hideAllScreens();
+      document.getElementById('screen-success').classList.remove('hidden');
+      document.getElementById('success-order-id').textContent = `#${orderNum}`;
+      document.getElementById('success-dining-mode').textContent = state.orderType === 'DINE_IN' ? '🍽️ Dine-In' : '🛍️ Takeout';
+      document.getElementById('success-table-text').textContent = state.tableOrBuzzer ? `Destination: ${state.tableOrBuzzer}` : '';
+      document.getElementById('success-total-paid').textContent = formatCurrency(grandTotal, symbol);
+
+      const itemsList = document.getElementById('success-items-list');
+      if (itemsList) {
+        itemsList.innerHTML = state.cartItems.map(i => `
+          <div class="flex justify-between py-1 border-b border-slate-800/60">
+            <span>${i.qty}x ${i.name}</span>
+            <span class="font-mono text-slate-400">${formatCurrency(i.price * i.qty, symbol)}</span>
+          </div>
+        `).join('');
+      }
+
+      // 15 second countdown to Attract screen
+      let countdown = 15;
+      const cdEl = document.getElementById('success-countdown');
+      const interval = setInterval(() => {
+        countdown -= 1;
+        if (cdEl) cdEl.textContent = `${countdown}s`;
+        if (countdown <= 0) {
+          clearInterval(interval);
+          returnToAttract();
+        }
+      }, 1000);
+
+      document.getElementById('finish-order-btn').onclick = () => {
+        clearInterval(interval);
+        returnToAttract();
+      };
+    }
+
+    // ── Kiosk Modifier Modal ──
+    function openKioskModifierModal(product) {
+      state.currentModProduct = product;
+      state.selectedModifiers = [];
+
+      const modal = document.getElementById('kiosk-modifier-modal');
+      const title = document.getElementById('mod-modal-title');
+      const subtitle = document.getElementById('mod-modal-subtitle');
+      const content = document.getElementById('mod-modal-content');
+      const priceEl = document.getElementById('mod-modal-price');
+
+      title.textContent = `Customize: ${product.name}`;
+      subtitle.textContent = product.description || 'Personalize milk, syrups, & prep';
+      priceEl.textContent = formatCurrency(product.price, symbol);
+
+      // Render modifier groups
+      const modGroups = (store.modifierGroups || []).filter(g => (product.modifierGroupIds || []).includes(g.id));
+      content.innerHTML = modGroups.map(grp => `
+        <div class="space-y-2">
+          <div class="flex justify-between items-center text-xs font-bold text-slate-300">
+            <span>${grp.name}</span>
+            <span class="text-[10px] text-slate-500">${grp.required ? 'Required' : 'Optional'}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            ${grp.options.map((opt, idx) => `
+              <button
+                type="button"
+                data-mod-option-id="${opt.id}"
+                data-mod-group-id="${grp.id}"
+                data-mod-price="${opt.price || 0}"
+                class="p-2.5 rounded-xl border text-left text-xs font-bold transition flex justify-between items-center ${
+                  opt.defaultSelected ? 'border-orange-500 bg-orange-500/20 text-orange-300' : 'border-slate-800 bg-slate-950 text-slate-300'
+                }"
+              >
+                <span>${opt.name}</span>
+                ${opt.price > 0 ? `<span class="text-orange-400 text-[10px]">+${formatCurrency(opt.price, symbol)}</span>` : '<span class="text-slate-500 text-[10px]">Free</span>'}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      // Track defaults
+      modGroups.forEach(g => {
+        const def = g.options.find(o => o.defaultSelected);
+        if (def) state.selectedModifiers.push(def);
+      });
+
+      content.querySelectorAll('[data-mod-option-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const gid = btn.getAttribute('data-mod-group-id');
+          const oid = btn.getAttribute('data-mod-option-id');
+          const grp = modGroups.find(g => g.id === gid);
+          const opt = grp?.options.find(o => o.id === oid);
+
+          if (grp.type === 'single') {
+            content.querySelectorAll(`[data-mod-group-id="${gid}"]`).forEach(b => {
+              b.className = 'p-2.5 rounded-xl border text-left text-xs font-bold transition flex justify-between items-center border-slate-800 bg-slate-950 text-slate-300';
+            });
+            btn.className = 'p-2.5 rounded-xl border text-left text-xs font-bold transition flex justify-between items-center border-orange-500 bg-orange-500/20 text-orange-300';
+            state.selectedModifiers = state.selectedModifiers.filter(m => !grp.options.some(o => o.id === m.id));
+            if (opt) state.selectedModifiers.push(opt);
+          }
+
+          const extraModPrice = state.selectedModifiers.reduce((sum, m) => sum + (Number(m.price) || 0), 0);
+          priceEl.textContent = formatCurrency(product.price + extraModPrice, symbol);
+        });
+      });
+
+      modal.classList.remove('hidden');
+    }
+
+    document.getElementById('close-mod-modal-btn')?.addEventListener('click', () => {
+      document.getElementById('kiosk-modifier-modal').classList.add('hidden');
+    });
+
+    document.getElementById('mod-modal-add-btn')?.addEventListener('click', () => {
+      if (!state.currentModProduct) return;
+      const extraModPrice = state.selectedModifiers.reduce((sum, m) => sum + (Number(m.price) || 0), 0);
+      addKioskCartItem({
+        lineId: `kiosk-line-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        productId: state.currentModProduct.id,
+        name: state.currentModProduct.name,
+        price: state.currentModProduct.price + extraModPrice,
+        qty: 1,
+        selectedModifiers: [...state.selectedModifiers]
+      });
+      document.getElementById('kiosk-modifier-modal').classList.add('hidden');
+    });
+
+    // Start Kiosk Inactivity Engine
+    startInactivityEngine();
+  </script>
+</body>
+</html>

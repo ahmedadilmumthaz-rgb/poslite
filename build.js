@@ -19,12 +19,21 @@ mkdirSync(DIST);
 // Copy source files
 const copies = [
   ['index.html', 'index.html'],
+  ['cfd.html', 'cfd.html'],
+  ['kiosk.html', 'kiosk.html'],
+  ['order.html', 'order.html'],
+  ['receipt.html', 'receipt.html'],
   ['js', 'js'],
   ['css', 'css'],
   ['src', 'src'],
+  ['vendor', 'vendor'],
 ];
 
 for (const [from, to] of copies) {
+  if (!existsSync(from)) {
+    console.log(`  ⚠️  ${from} not found — skipped`);
+    continue;
+  }
   const dest = `${DIST}/${to}`;
   console.log(`  📦 ${from} → ${dest}`);
   cpSync(from, dest, { recursive: true });
