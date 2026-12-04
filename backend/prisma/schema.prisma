@@ -19,6 +19,7 @@ enum TenantStatus {
   TRIALING
   SUSPENDED
   CANCELLED
+  ARCHIVED
 }
 
 enum PlanType {
@@ -105,6 +106,7 @@ model Tenant {
   inactivityWarnedAt DateTime?
   suspendedAt        DateTime?
   suspendedReason    String?
+  deletedAt          DateTime?
 
   users           User[]
   outlets         Outlet[]
@@ -117,6 +119,7 @@ model Tenant {
   subscription    Subscription?
   emailSettings   TenantEmailSettings?
   auditLogs       AuditLog[]
+  tenantAuditLogs TenantAuditLog[]
   invites         Invite[]
   accessRequests  AccessRequest[]
   domains         TenantDomain[]
@@ -130,7 +133,26 @@ model Tenant {
   giftCards       GiftCard[]
   reservations    Reservation[]
 
+  @@index([deletedAt])
+  @@index([status, deletedAt])
   @@map("tenants")
+}
+
+model TenantAuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actorId    String?
+  action     String
+  fromStatus String?
+  toStatus   String?
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([action])
+  @@map("tenant_audit_logs")
 }
 
 model User {

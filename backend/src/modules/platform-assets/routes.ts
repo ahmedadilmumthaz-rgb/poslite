@@ -1,5 +1,7 @@
 // BoliFlow API — Platform Assets Module
 // Tenant-scoped custom domains & storage buckets (SUPER_ADMIN only).
+// NOTE: this module stores intent only. DNS/TLS and the actual S3 bucket are
+// provisioned manually — see DEPLOY.md "Tenant domains & storage buckets".
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -14,7 +16,7 @@ const createBucketSchema = z.object({
 });
 
 async function ensureTenant(fastify: FastifyInstance, id: string): Promise<boolean> {
-  const tenant = await fastify.prisma.tenant.findUnique({ where: { id } });
+  const tenant = await fastify.prisma.tenant.findFirst({ where: { id, deletedAt: null } });
   return !!tenant;
 }
 

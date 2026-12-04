@@ -308,8 +308,8 @@ export async function orderRoutes(fastify: FastifyInstance) {
     });
 
     // Track tenant activity (inactivity enforcement)
-    fastify.prisma.tenant.update({
-      where: { id: request.tenantId },
+    fastify.prisma.tenant.updateMany({
+      where: { id: request.tenantId, deletedAt: null },
       data: { lastActivityAt: new Date() },
     }).catch(() => {});
 
@@ -588,8 +588,8 @@ export async function orderRoutes(fastify: FastifyInstance) {
       return reply.status(404).send({ error: 'Order not found' });
     }
 
-    const tenant = await fastify.prisma.tenant.findUnique({
-      where: { id: request.tenantId },
+    const tenant = await fastify.prisma.tenant.findFirst({
+      where: { id: request.tenantId, deletedAt: null },
     });
 
     const orderData = {

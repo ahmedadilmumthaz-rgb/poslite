@@ -163,7 +163,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       include: { tenant: true },
     });
 
-    if (!user || !user.active) {
+    if (!user || !user.active || user.tenant.deletedAt || user.tenant.status === 'ARCHIVED') {
       await recordFailure(body.email);
       logger.auth({ action: 'login_failed', userId: body.email, ip, error: 'invalid_credentials' });
       return reply.status(401).send({ error: 'Invalid credentials' });
@@ -236,6 +236,10 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     if (!user) {
       return reply.status(404).send({ error: 'User not found' });
+    }
+
+    if (user.tenant.deletedAt || user.tenant.status === 'ARCHIVED') {
+      return reply.status(403).send({ error: 'Tenant archived' });
     }
 
     return {
@@ -449,6 +453,14 @@ export async function authRoutes(fastify: FastifyInstance) {
       return { allowed: true, reason: 'no_tenant' };
     }
 
+    if (user.tenant.deletedAt || user.tenant.status === 'ARCHIVED') {
+      return reply.status(403).send({
+        allowed: false,
+        reason: 'archived',
+        message: 'This account has been archived. Please contact support.',
+      });
+    }
+
     const tenant = user.tenant as any;
     const subscription = tenant.subscription as any;
 
@@ -570,8 +582,8 @@ export async function authRoutes(fastify: FastifyInstance) {
     });
 
     // Get tenant name for email
-    const tenant = await fastify.prisma.tenant.findUnique({
-      where: { id: tenantId },
+    const tenant = await fastify.prisma.tenant.findFirst({
+      where: { id: tenantId, deletedAt: null },
     });
 
     // Send invite email (non-blocking)
@@ -623,6 +635,10 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     if (new Date() > invite.expiresAt) {
       return reply.status(410).send({ error: 'This invite has expired. Please request a new one.' });
+    }
+
+    if (invite.tenant.deletedAt || invite.tenant.status === 'ARCHIVED') {
+      return reply.status(410).send({ error: 'The workspace for this invite is no longer available' });
     }
 
     // Check email not already registered
@@ -715,7 +731,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     let matchedUser = null;
     for (const u of candidates) {
-      if (!u.pin) continue;
+      if (!u.pin || u.tenant?.deletedAt) continue;
       const ok = u.pin.startsWith('$2')
         ? await bcrypt.compare(body.pin, u.pin)
         : u.pin === body.pin;

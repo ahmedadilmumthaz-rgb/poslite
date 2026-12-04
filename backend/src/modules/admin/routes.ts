@@ -20,7 +20,7 @@ async function checkDatabase(fastify: FastifyInstance): Promise<HealthCheck> {
     const latency = Date.now() - start;
 
     const counts = await Promise.all([
-      fastify.prisma.tenant.count(),
+      fastify.prisma.tenant.count({ where: { deletedAt: null } }),
       fastify.prisma.user.count(),
       fastify.prisma.order.count(),
       fastify.prisma.product.count(),

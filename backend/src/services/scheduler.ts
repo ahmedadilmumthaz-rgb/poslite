@@ -3,9 +3,11 @@
 
 import cron from 'node-cron';
 import { emailService } from './email';
+import { changeTenantStatus, purgeExpiredArchivedTenants } from './tenant-lifecycle';
 
 const INACTIVITY_WARN_DAYS = 15;
 const INACTIVITY_SUSPEND_DAYS = 20; // 15 + 5 grace
+const TENANT_RETENTION_DAYS = Number(process.env.TENANT_RETENTION_DAYS) || 30;
 
 export async function runInactivityCheck(prisma: any) {
   const now = Date.now();
@@ -16,6 +18,7 @@ export async function runInactivityCheck(prisma: any) {
   const warnCandidates = await prisma.tenant.findMany({
     where: {
       status: 'ACTIVE',
+      deletedAt: null,
       inactivityWarnedAt: null,
       OR: [
         { lastActivityAt: { lt: warnCutoff } },
@@ -40,6 +43,7 @@ export async function runInactivityCheck(prisma: any) {
   const suspendCandidates = await prisma.tenant.findMany({
     where: {
       status: 'ACTIVE',
+      deletedAt: null,
       OR: [
         { lastActivityAt: { lt: suspendCutoff } },
         { lastActivityAt: null, createdAt: { lt: suspendCutoff } },
@@ -53,13 +57,11 @@ export async function runInactivityCheck(prisma: any) {
     if (owner) {
       emailService.sendAccountSuspended(owner.email, owner.name, tenant.name).catch(() => {});
     }
-    await prisma.tenant.update({
-      where: { id: tenant.id },
-      data: {
-        status: 'SUSPENDED',
-        suspendedAt: new Date(),
-        suspendedReason: 'inactivity',
-      },
+    await changeTenantStatus(prisma, {
+      tenantId: tenant.id,
+      status: 'SUSPENDED',
+      reason: 'inactivity',
+      metadata: { automatic: true, inactiveDays: INACTIVITY_SUSPEND_DAYS },
     });
   }
 
@@ -74,6 +76,7 @@ export async function runInactivityCheck(prisma: any) {
 
   for (const req of orphanRequests) {
     if (!req.tenant) continue;
+    if (req.tenant.deletedAt) continue;
     if (req.tenant._count.users > 0) continue;
 
     const expiredInvite = await prisma.invite.findFirst({
@@ -99,6 +102,13 @@ export async function runInactivityCheck(prisma: any) {
   }
 }
 
+export async function runRetentionPurge(prisma: any) {
+  const purged = await purgeExpiredArchivedTenants(prisma, TENANT_RETENTION_DAYS);
+  if (purged) {
+    console.log(`[Scheduler] retention: purged ${purged} archived tenant(s)`);
+  }
+}
+
 export function startScheduler(prisma: any) {
   // Run daily at 00:00
   cron.schedule('0 0 * * *', async () => {
@@ -106,6 +116,11 @@ export function startScheduler(prisma: any) {
       await runInactivityCheck(prisma);
     } catch (err: any) {
       console.error('[Scheduler] inactivity check failed:', err.message);
+    }
+    try {
+      await runRetentionPurge(prisma);
+    } catch (err: any) {
+      console.error('[Scheduler] retention purge failed:', err.message);
     }
   });
 
@@ -116,7 +131,12 @@ export function startScheduler(prisma: any) {
     } catch (err: any) {
       console.error('[Scheduler] boot inactivity check failed:', err.message);
     }
+    try {
+      await runRetentionPurge(prisma);
+    } catch (err: any) {
+      console.error('[Scheduler] boot retention purge failed:', err.message);
+    }
   }, 30 * 1000);
 
-  console.log('[Scheduler] inactivity job started (daily at 00:00)');
+  console.log(`[Scheduler] inactivity + retention jobs started (daily at 00:00, retention ${TENANT_RETENTION_DAYS}d)`);
 }

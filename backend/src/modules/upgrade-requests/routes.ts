@@ -39,7 +39,7 @@ export async function upgradeRequestRoutes(fastify: FastifyInstance) {
     const body = submitSchema.parse(request.body);
     const tenantId = request.user.tenantId as string;
 
-    const tenant = await fastify.prisma.tenant.findUnique({ where: { id: tenantId } });
+    const tenant = await fastify.prisma.tenant.findFirst({ where: { id: tenantId, deletedAt: null } });
     if (!tenant) {
       return reply.status(404).send({ error: 'Tenant not found' });
     }
@@ -154,6 +154,9 @@ export async function upgradeRequestAdminRoutes(fastify: FastifyInstance) {
     }
     if (upgradeRequest.status !== 'PENDING') {
       return reply.status(409).send({ error: `Request already ${upgradeRequest.status.toLowerCase()}` });
+    }
+    if (upgradeRequest.tenant?.deletedAt || upgradeRequest.tenant?.status === 'ARCHIVED') {
+      return reply.status(409).send({ error: 'Tenant is archived' });
     }
 
     const tenantId = upgradeRequest.tenantId;

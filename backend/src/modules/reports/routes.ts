@@ -354,8 +354,8 @@ export async function reportRoutes(fastify: FastifyInstance) {
     }
 
     // 2. Fetch Shop / Tenant Settings
-    const tenant = await fastify.prisma.tenant.findUnique({
-      where: { id: request.tenantId },
+    const tenant = await fastify.prisma.tenant.findFirst({
+      where: { id: request.tenantId, deletedAt: null },
     });
     const shopName = body.shopName || tenant?.name || 'BoliFlow Cafe & Takeout';
 
