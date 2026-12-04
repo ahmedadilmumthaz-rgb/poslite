@@ -53,6 +53,32 @@ class AuthManager {
     api.clearTokens();
   }
 
+  async switchWithPin(pin, userId = null) {
+    if (api.isOnline() && api.getToken()) {
+      const data = await api.pinSwitch(pin, userId);
+      this.user = data.user;
+      authPersistence.save(this.user);
+      bus.emit(EVENTS.ROLE_CHANGED, { user: this.user });
+      return this.user;
+    }
+
+    // Offline PIN switch against cached team
+    const cachedUsers = JSON.parse(localStorage.getItem('boliflow_team_users') || '[]');
+    const candidate = cachedUsers.find(u => {
+      if (userId && u.id !== userId) return false;
+      return u.pin === pin;
+    });
+
+    if (!candidate) {
+      throw new Error('Incorrect 4-digit PIN');
+    }
+
+    this.user = candidate;
+    authPersistence.save(this.user);
+    bus.emit(EVENTS.ROLE_CHANGED, { user: this.user });
+    return this.user;
+  }
+
   isAuthenticated() {
     return this.user !== null || !!api.getToken();
   }

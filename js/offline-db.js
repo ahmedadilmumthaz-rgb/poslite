@@ -2,12 +2,15 @@
 // Native IndexedDB wrapper for offline-first persistence
 
 const DB_NAME = 'BoliFlowPOS';
-const DB_VERSION = 1;
-const STORES = ['products', 'categories', 'customers', 'orders', 'settings', 'syncQueue'];
+const DB_VERSION = 2;
+const STORES = ['products', 'categories', 'customers', 'orders', 'settings', 'payments', 'syncQueue', 'expenses'];
 
 let dbInstance = null;
 
 function openDB() {
+  if (typeof indexedDB === 'undefined') {
+    return Promise.reject(new Error('IndexedDB not supported'));
+  }
   if (dbInstance) return Promise.resolve(dbInstance);
 
   return new Promise((resolve, reject) => {
@@ -122,7 +125,11 @@ async function queueAction(type, payload) {
     synced: false,
     retryCount: 0,
   };
-  await put('syncQueue', action);
+  try {
+    await put('syncQueue', action);
+  } catch (err) {
+    // Graceful fallback when running in Node.js or when IndexedDB is not supported
+  }
   return action;
 }
 

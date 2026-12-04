@@ -1,6 +1,6 @@
 // BoliFlow Design System — Badge Component
 
-import { badgeClasses } from '../core/theme.js';
+import { badgeClasses, countBadgeClasses } from '../core/theme.js';
 
 /**
  * Renders a BoliBadge.
@@ -27,16 +27,10 @@ export function BoliBadge({ label = '', variant = 'neutral', icon = '', pulse = 
  * Renders a pill badge with count.
  */
 export function BoliCountBadge({ count = 0, variant = 'primary', className = '' }) {
-  const bg = {
-    primary: 'bg-orange-500 text-white',
-    success: 'bg-emerald-500 text-white',
-    warning: 'bg-amber-500 text-white',
-    danger: 'bg-red-500 text-white',
-    neutral: 'bg-slate-200 text-slate-700'
-  }[variant] || 'bg-slate-200 text-slate-700';
+  const base = countBadgeClasses[variant] || countBadgeClasses.neutral;
 
   return `
-    <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${bg} ${className}">
+    <span class="${base} ${className}">
       ${count}
     </span>
   `;

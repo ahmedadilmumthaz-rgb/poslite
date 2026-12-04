@@ -90,28 +90,56 @@ export function openExportReportsModal(reportData) {
  * @param {Object} reportData
  */
 export function exportReportToExcel(reportData) {
-  const { symbol, summary, topProducts, revenueByType, paymentBreakdown } = reportData;
+  const { symbol, summary = {}, sales = {}, profit = {}, expenses = {}, topProducts = [], revenueByType = [], paymentBreakdown = [], period = {} } = reportData;
   const shopName = store.settings.shopName || 'BoliFlow Cafe & Takeout';
-  const reportDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const taxLabel = store.settings.taxLabel || 'Tax';
+
+  const grossSales = Number(sales.grossSales || summary.grossSales || summary.totalRevenue || 0);
+  const totalDiscount = Number(sales.totalDiscount || summary.totalDiscount || 0);
+  const netSales = Number(sales.netSales || summary.netSales || summary.totalRevenue || 0);
+  const taxCollected = Number(sales.taxCollected || summary.taxCollected || 0);
+  const serviceCharge = Number(sales.serviceChargeCollected || summary.serviceChargeCollected || 0);
+  const totalExpenses = Number(expenses.totalExpenses || 0);
+  const netProfit = Number(profit.netProfit !== undefined ? profit.netProfit : (netSales + serviceCharge - totalExpenses));
+  const profitMargin = profit.profitMargin !== undefined ? profit.profitMargin : (netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0.0');
 
   let csvContent = '\uFEFF'; // UTF-8 BOM for Excel compatibility
 
   // Title & Metadata
-  csvContent += `"${shopName} - Sales Analytics Report"\n`;
+  csvContent += `"${shopName} - Financial & Sales Analytics Report"\n`;
+  csvContent += `"Period","${period.label || 'All Time'}"\n`;
   csvContent += `"Generated On","${new Date().toLocaleString()}"\n`;
   csvContent += `"Currency","${symbol}"\n\n`;
 
-  // SECTION 1: EXECUTIVE SUMMARY
-  csvContent += `"--- EXECUTIVE SUMMARY ---"\n`;
-  csvContent += `"Metric","Value"\n`;
-  csvContent += `"Total Revenue","${summary.totalRevenue.toFixed(2)}"\n`;
-  csvContent += `"Completed Orders","${summary.orderCount}"\n`;
-  csvContent += `"Average Ticket Size","${(summary.orderCount > 0 ? summary.totalRevenue / summary.orderCount : 0).toFixed(2)}"\n`;
-  csvContent += `"Cash Sales","${summary.cashSales.toFixed(2)}"\n`;
-  csvContent += `"Card Sales","${summary.cardSales.toFixed(2)}"\n`;
-  csvContent += `"QR Pay Sales","${summary.qrSales.toFixed(2)}"\n\n`;
+  // SECTION 1: FINANCIAL & P&L STATEMENT
+  csvContent += `"--- FINANCIAL & P&L STATEMENT ---"\n`;
+  csvContent += `"Line Item","Amount (${symbol})"\n`;
+  csvContent += `"Gross Sales","${grossSales.toFixed(2)}"\n`;
+  csvContent += `"Discounts Given","-${totalDiscount.toFixed(2)}"\n`;
+  csvContent += `"Net Sales","${netSales.toFixed(2)}"\n`;
+  csvContent += `"Service Charge Collected","+${serviceCharge.toFixed(2)}"\n`;
+  csvContent += `"Total Operating Revenue","${(netSales + serviceCharge).toFixed(2)}"\n`;
+  csvContent += `"Total Operating Expenses","-${totalExpenses.toFixed(2)}"\n`;
+  csvContent += `"NET PROFIT / LOSS","${netProfit.toFixed(2)}"\n`;
+  csvContent += `"Profit Margin","${profitMargin}%"\n`;
+  csvContent += `"${taxLabel} Collected (Fiduciary)","${taxCollected.toFixed(2)}"\n`;
+  csvContent += `"Completed Orders","${sales.orderCount || summary.orderCount || 0}"\n`;
+  csvContent += `"Average Order Value","${Number(sales.avgTicket || summary.avgTicket || 0).toFixed(2)}"\n\n`;
 
-  // SECTION 2: TOP SELLING MENU ITEMS
+  // SECTION 2: OPERATING EXPENSES
+  csvContent += `"--- OPERATING EXPENSES BREAKDOWN ---"\n`;
+  csvContent += `"Category","Amount (${symbol})","Percentage"\n`;
+  if (expenses.byCategory && expenses.byCategory.length > 0) {
+    expenses.byCategory.forEach(c => {
+      const pct = totalExpenses > 0 ? ((c.amount / totalExpenses) * 100).toFixed(1) : '0.0';
+      csvContent += `"${c.category}","${Number(c.amount).toFixed(2)}","${pct}%"\n`;
+    });
+  } else {
+    csvContent += `"None recorded","0.00","0.0%"\n`;
+  }
+  csvContent += '\n';
+
+  // SECTION 3: TOP SELLING MENU ITEMS
   csvContent += `"--- TOP SELLING MENU ITEMS ---"\n`;
   csvContent += `"Rank","Product Name","Quantity Sold (pcs)","Revenue (${symbol})"\n`;
   if (topProducts && topProducts.length > 0) {
@@ -123,25 +151,27 @@ export function exportReportToExcel(reportData) {
   }
   csvContent += '\n';
 
-  // SECTION 3: REVENUE BY ORDER MODE
+  // SECTION 4: REVENUE BY ORDER MODE
   csvContent += `"--- REVENUE BY ORDER MODE ---"\n`;
   csvContent += `"Order Mode","Revenue (${symbol})","Percentage"\n`;
   if (revenueByType && revenueByType.length > 0) {
+    const tot = netSales > 0 ? netSales : 1;
     revenueByType.forEach(r => {
       const modeLabel = r.orderType === 'TAKEOUT' ? 'Takeout / Pickup' : r.orderType === 'DINE_IN' ? 'Counter / Dine-In' : 'Delivery';
-      const pct = summary.totalRevenue > 0 ? ((r.revenue / summary.totalRevenue) * 100).toFixed(1) : '0.0';
-      csvContent += `"${modeLabel}","${Number(r.revenue).toFixed(2)}","${pct}%"\n`;
+      const pct = ((Number(r.revenue || 0) / tot) * 100).toFixed(1);
+      csvContent += `"${modeLabel}","${Number(r.revenue || 0).toFixed(2)}","${pct}%"\n`;
     });
   }
   csvContent += '\n';
 
-  // SECTION 4: PAYMENT BREAKDOWN
+  // SECTION 5: PAYMENT BREAKDOWN
   csvContent += `"--- PAYMENT METHODS BREAKDOWN ---"\n`;
   csvContent += `"Payment Method","Total Amount (${symbol})","Percentage"\n`;
   if (paymentBreakdown && paymentBreakdown.length > 0) {
+    const tot = (summary.totalRevenue || netSales) || 1;
     paymentBreakdown.forEach(p => {
-      const pct = summary.totalRevenue > 0 ? ((p.total / summary.totalRevenue) * 100).toFixed(1) : '0.0';
-      csvContent += `"${p.method}","${Number(p.total).toFixed(2)}","${pct}%"\n`;
+      const pct = ((Number(p.total || 0) / tot) * 100).toFixed(1);
+      csvContent += `"${p.method}","${Number(p.total || 0).toFixed(2)}","${pct}%"\n`;
     });
   }
 
@@ -150,7 +180,7 @@ export function exportReportToExcel(reportData) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `BoliFlow_SalesReport_${new Date().toISOString().slice(0, 10)}.csv`);
+  link.setAttribute('download', `BoliFlow_FinancialReport_${new Date().toISOString().slice(0, 10)}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -162,12 +192,24 @@ export function exportReportToExcel(reportData) {
  * @param {Object} reportData
  */
 export function exportReportToPDF(reportData) {
-  const { symbol, summary, topProducts, revenueByType, paymentBreakdown } = reportData;
-  const shopName = store.settings.shopName || 'BoliFlow Cafe & Takeout';
-  const shopAddress = store.settings.shopAddress || '742 Evergreen Terrace, Downtown';
-  const shopPhone = store.settings.shopPhone || '+1 (555) 019-2834';
+  const { symbol, summary = {}, sales = {}, profit = {}, expenses = {}, topProducts = [], revenueByType = [], paymentBreakdown = [], period = {} } = reportData;
+  const activeOutlet = (store.outlets || []).find(o => o.id === store.settings.activeOutletId);
+  const logoUrl = activeOutlet?.logo || store.settings.shopLogo || '';
+  const shopName = activeOutlet?.name || store.settings.shopName || 'BoliFlow Cafe & Takeout';
+  const shopAddress = activeOutlet?.address || store.settings.shopAddress || '742 Evergreen Terrace, Downtown';
+  const shopPhone = activeOutlet?.phone || store.settings.shopPhone || '+1 (555) 019-2834';
+  const tinNumber = store.settings.tinNumber || '';
+  const taxLabel = store.settings.taxLabel || 'Tax';
   const reportDate = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  const avgTicket = summary.orderCount > 0 ? formatCurrency(summary.totalRevenue / summary.orderCount, symbol) : formatCurrency(0, symbol);
+
+  const grossSales = Number(sales.grossSales || summary.grossSales || summary.totalRevenue || 0);
+  const totalDiscount = Number(sales.totalDiscount || summary.totalDiscount || 0);
+  const netSales = Number(sales.netSales || summary.netSales || summary.totalRevenue || 0);
+  const taxCollected = Number(sales.taxCollected || summary.taxCollected || 0);
+  const serviceCharge = Number(sales.serviceChargeCollected || summary.serviceChargeCollected || 0);
+  const totalExpenses = Number(expenses.totalExpenses || 0);
+  const netProfit = Number(profit.netProfit !== undefined ? profit.netProfit : (netSales + serviceCharge - totalExpenses));
+  const profitMargin = profit.profitMargin !== undefined ? profit.profitMargin : (netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0.0');
 
   const topProductsHtml = (topProducts || []).map((p, idx) => `
     <tr style="border-bottom: 1px solid #e2e8f0; font-size: 13px;">
@@ -176,6 +218,15 @@ export function exportReportToPDF(reportData) {
       <td style="padding: 10px 8px; text-align: right; font-weight: 800; color: #ea580c;">${formatCurrency(p.revenue, symbol)}</td>
     </tr>
   `).join('');
+
+  const expensesHtml = (expenses.byCategory && expenses.byCategory.length > 0) ? expenses.byCategory.map(c => `
+    <tr style="border-bottom: 1px solid #e2e8f0; font-size: 13px;">
+      <td style="padding: 8px; font-weight: 700; color: #1e293b;">${c.category}</td>
+      <td style="padding: 8px; text-align: right; font-weight: 800; color: #dc2626;">-${formatCurrency(c.amount, symbol)}</td>
+    </tr>
+  `).join('') : `
+    <tr><td colspan="2" style="text-align: center; padding: 12px; color: #94a3b8; font-size: 12px;">No expenses recorded</td></tr>
+  `;
 
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
@@ -187,7 +238,7 @@ export function exportReportToPDF(reportData) {
     <!DOCTYPE html>
     <html>
     <head>
-      <title>Sales Report - ${shopName}</title>
+      <title>Financial Report - ${shopName}</title>
       <style>
         body {
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -202,53 +253,53 @@ export function exportReportToPDF(reportData) {
         }
         .header {
           border-bottom: 2px solid #f1f5f9;
-          padding-bottom: 24px;
-          margin-bottom: 28px;
+          padding-bottom: 20px;
+          margin-bottom: 24px;
           display: flex;
           justify-content: space-between;
           align-items: flex-start;
         }
         .brand-title {
-          font-size: 26px;
+          font-size: 24px;
           font-weight: 900;
           color: #0f172a;
           letter-spacing: -0.5px;
         }
         .brand-sub {
-          font-size: 13px;
+          font-size: 12px;
           color: #64748b;
-          margin-top: 4px;
+          margin-top: 3px;
         }
         .stats-grid {
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 16px;
-          margin-bottom: 32px;
+          grid-template-columns: repeat(5, 1fr);
+          gap: 12px;
+          margin-bottom: 28px;
         }
         .stat-box {
           background: #f8fafc;
           border: 1px solid #e2e8f0;
-          border-radius: 16px;
-          padding: 18px;
+          border-radius: 14px;
+          padding: 14px;
         }
         .stat-label {
-          font-size: 11px;
+          font-size: 10px;
           font-weight: 800;
           text-transform: uppercase;
           color: #64748b;
           letter-spacing: 0.5px;
         }
         .stat-val {
-          font-size: 22px;
+          font-size: 18px;
           font-weight: 900;
           color: #0f172a;
-          margin-top: 6px;
+          margin-top: 4px;
         }
         .section-title {
-          font-size: 16px;
+          font-size: 15px;
           font-weight: 800;
           color: #0f172a;
-          margin-bottom: 12px;
+          margin-bottom: 10px;
           display: flex;
           align-items: center;
           gap: 8px;
@@ -256,7 +307,7 @@ export function exportReportToPDF(reportData) {
         table {
           width: 100%;
           border-collapse: collapse;
-          margin-bottom: 28px;
+          margin-bottom: 24px;
         }
         th {
           background: #f1f5f9;
@@ -264,13 +315,18 @@ export function exportReportToPDF(reportData) {
           font-weight: 800;
           text-transform: uppercase;
           color: #475569;
-          padding: 10px 8px;
+          padding: 8px;
           text-align: left;
         }
+        .pnl-table td {
+          padding: 8px 12px;
+          font-size: 13px;
+          border-bottom: 1px solid #f1f5f9;
+        }
         .footer {
-          margin-top: 40px;
+          margin-top: 36px;
           border-top: 1px solid #e2e8f0;
-          padding-top: 16px;
+          padding-top: 14px;
           display: flex;
           justify-content: space-between;
           font-size: 11px;
@@ -286,13 +342,19 @@ export function exportReportToPDF(reportData) {
       </div>
 
       <div class="header">
-        <div>
-          <div class="brand-title">${shopName}</div>
-          <div class="brand-sub">${shopAddress} • ${shopPhone}</div>
-          <div class="brand-sub" style="margin-top: 8px; font-weight: 700; color: #ea580c;">BoliFlow SaaS POS • Sales Analytics Report</div>
+        <div style="display: flex; align-items: center; gap: 16px;">
+          ${logoUrl ? `
+            <img src="${logoUrl}" alt="${shopName}" style="max-height: 48px; max-width: 120px; object-fit: contain; border-radius: 8px;" />
+          ` : ''}
+          <div>
+            <div class="brand-title">${shopName}</div>
+            <div class="brand-sub">${shopAddress} • ${shopPhone}</div>
+            ${tinNumber ? `<div class="brand-sub" style="font-weight: 800; color: #1e293b;">TIN: ${tinNumber}</div>` : ''}
+            <div class="brand-sub" style="margin-top: 4px; font-weight: 700; color: #ea580c;">Financial & Sales Analytics Report • Period: ${period.label || 'All Time'}</div>
+          </div>
         </div>
         <div style="text-align: right;">
-          <div style="font-size: 14px; font-weight: 800; color: #0f172a;">${reportDate}</div>
+          <div style="font-size: 13px; font-weight: 800; color: #0f172a;">${reportDate}</div>
           <div class="brand-sub">Generated: ${new Date().toLocaleTimeString()}</div>
         </div>
       </div>
@@ -300,22 +362,61 @@ export function exportReportToPDF(reportData) {
       <!-- KEY STATS -->
       <div class="stats-grid">
         <div class="stat-box">
-          <div class="stat-label">Total Revenue</div>
-          <div class="stat-val" style="color: #059669;">${formatCurrency(summary.totalRevenue, symbol)}</div>
+          <div class="stat-label">Net Sales</div>
+          <div class="stat-val">${formatCurrency(netSales, symbol)}</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">Completed Orders</div>
-          <div class="stat-val">${summary.orderCount}</div>
+          <div class="stat-label">${taxLabel} Collected</div>
+          <div class="stat-val">${formatCurrency(taxCollected, symbol)}</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">Avg Ticket Size</div>
-          <div class="stat-val">${avgTicket}</div>
+          <div class="stat-label">Service Charge</div>
+          <div class="stat-val">${formatCurrency(serviceCharge, symbol)}</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">Cash / Card Ratio</div>
-          <div class="stat-val" style="font-size: 16px; margin-top: 10px;">
-            ${formatCurrency(summary.cashSales, symbol)} / ${formatCurrency(summary.cardSales, symbol)}
-          </div>
+          <div class="stat-label">Total Expenses</div>
+          <div class="stat-val" style="color: #dc2626;">-${formatCurrency(totalExpenses, symbol)}</div>
+        </div>
+        <div class="stat-box" style="border: 2px solid ${netProfit >= 0 ? '#10b981' : '#ef4444'}; background: ${netProfit >= 0 ? '#f0fdf4' : '#fef2f2'};">
+          <div class="stat-label" style="color: ${netProfit >= 0 ? '#15803d' : '#b91c1c'};">Net Profit (${profitMargin}%)</div>
+          <div class="stat-val" style="color: ${netProfit >= 0 ? '#15803d' : '#b91c1c'};">${formatCurrency(netProfit, symbol)}</div>
+        </div>
+      </div>
+
+      <!-- P&L & EXPENSES SIDE BY SIDE -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+        <div>
+          <div class="section-title">📊 Income & Expense Statement</div>
+          <table class="pnl-table">
+            <tbody>
+              <tr><td>Gross Sales</td><td style="text-align: right; font-weight: 700;">${formatCurrency(grossSales, symbol)}</td></tr>
+              <tr><td>Discounts Given</td><td style="text-align: right; font-weight: 700; color: #dc2626;">-${formatCurrency(totalDiscount, symbol)}</td></tr>
+              <tr style="background: #f8fafc; font-weight: 800;"><td>Net Sales</td><td style="text-align: right;">${formatCurrency(netSales, symbol)}</td></tr>
+              <tr><td>Service Charge Collected</td><td style="text-align: right; font-weight: 700;">+${formatCurrency(serviceCharge, symbol)}</td></tr>
+              <tr style="background: #f1f5f9; font-weight: 900;"><td>Total Operating Revenue</td><td style="text-align: right;">${formatCurrency(netSales + serviceCharge, symbol)}</td></tr>
+              <tr><td>Operating Expenses</td><td style="text-align: right; font-weight: 700; color: #dc2626;">-${formatCurrency(totalExpenses, symbol)}</td></tr>
+              <tr style="background: ${netProfit >= 0 ? '#ecfdf5' : '#fef2f2'}; font-weight: 900; font-size: 14px; border-top: 2px solid #0f172a;">
+                <td style="color: ${netProfit >= 0 ? '#059669' : '#dc2626'};">NET PROFIT / LOSS</td>
+                <td style="text-align: right; color: ${netProfit >= 0 ? '#059669' : '#dc2626'};">${formatCurrency(netProfit, symbol)}</td>
+              </tr>
+              <tr style="font-size: 11px; color: #64748b; font-style: italic;">
+                <td>${taxLabel} Collected (Fiduciary)</td>
+                <td style="text-align: right;">${formatCurrency(taxCollected, symbol)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div>
+          <div class="section-title">🧾 Operating Expenses Breakdown</div>
+          <table>
+            <thead>
+              <tr><th>Category</th><th style="text-align: right;">Amount</th></tr>
+            </thead>
+            <tbody>
+              ${expensesHtml}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -378,13 +479,12 @@ export function exportReportToPDF(reportData) {
       </div>
 
       <div class="footer">
-        <div>Powered by BoliFlow SaaS POS • 100% Free for Takeouts & Cafes</div>
+        <div>Powered by BoliFlow SaaS POS • Financial Report</div>
         <div>Page 1 of 1</div>
       </div>
 
       <script>
         window.onload = function() {
-          // Auto trigger print dialog
           setTimeout(function() { window.print(); }, 500);
         };
       </script>

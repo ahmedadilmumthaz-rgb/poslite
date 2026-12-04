@@ -43,7 +43,7 @@ export function BoliTextarea({ id = '', label = '', placeholder = '', value = ''
         id="${id}" 
         placeholder="${placeholder}" 
         rows="${rows}"
-        class="w-full p-3 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 focus:outline-none transition resize-none"
+        class="${inputClasses.textarea}"
       >${value}</textarea>
     </div>
   `;

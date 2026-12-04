@@ -80,5 +80,15 @@ export const EVENTS = {
   // UI
   MODAL_OPENED: 'ui:modal-opened',
   MODAL_CLOSED: 'ui:modal-closed',
-  TOAST: 'ui:toast'
+  TOAST: 'ui:toast',
+
+  // Phase 12 Enterprise Operations
+  TABLE_STATE_CHANGED: 'table:state-changed',
+  CARD_BATCH_SETTLED: 'card:batch-settled',
+  AGGREGATOR_ORDER_RECEIVED: 'aggregator:order-received',
+  KITCHEN_PAGE: 'kitchen:page',
+
+  // Phase 14 Hospitality Kitchen Orchestration
+  COURSE_FIRED: 'kitchen:course-fired'
 };
+

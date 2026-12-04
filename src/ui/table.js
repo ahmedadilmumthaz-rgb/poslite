@@ -1,5 +1,7 @@
 // BoliFlow Design System — Table Component
 
+import { tableClasses } from '../core/theme.js';
+
 /**
  * Renders a BoliTable.
  * @param {Object} opts
@@ -13,21 +15,21 @@
  */
 export function BoliTable({ id = 'boli-table', columns = [], rows = [], renderRow = null, emptyMessage = 'No data found', emptyIcon = '📭' }) {
   const headerCells = columns.map(col => 
-    `<th class="px-6 py-4 ${col.align === 'right' ? 'text-right' : ''}" ${col.width ? `style="width:${col.width}"` : ''}>${col.label}</th>`
+    `<th class="${tableClasses.headerCell} ${col.align === 'right' ? 'text-right' : ''}" ${col.width ? `style="width:${col.width}"` : ''}>${col.label}</th>`
   ).join('');
 
   const bodyHtml = rows.length > 0 && renderRow
     ? rows.map((row, idx) => renderRow(row, idx)).join('')
-    : `<tr><td colspan="${columns.length}" class="py-12 text-center text-slate-400 text-sm">
-        <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto text-2xl mb-3">${emptyIcon}</div>
+    : `<tr><td colspan="${columns.length}" class="${tableClasses.emptyRow}">
+        <div class="${tableClasses.emptyIcon}">${emptyIcon}</div>
         ${emptyMessage}
       </td></tr>`;
 
   return `
-    <div id="${id}" class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-x-auto">
+    <div id="${id}" class="${tableClasses.shell}">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="bg-slate-50 border-b border-slate-100 text-slate-400 uppercase text-[11px] font-bold tracking-wider">
+          <tr class="${tableClasses.headerRow}">
             ${headerCells}
           </tr>
         </thead>
@@ -44,10 +46,10 @@ export function BoliTable({ id = 'boli-table', columns = [], rows = [], renderRo
  */
 export function BoliTableRow({ cells = [], className = '' }) {
   const cellsHtml = cells.map(cell => `
-    <td class="px-6 py-4 ${cell.align === 'right' ? 'text-right' : ''} ${cell.className || ''}">
+    <td class="${tableClasses.cell} ${cell.align === 'right' ? 'text-right' : ''} ${cell.className || ''}">
       ${cell.html || cell.text || ''}
     </td>
   `).join('');
 
-  return `<tr class="hover:bg-slate-50/80 transition border-b border-slate-100 ${className}">${cellsHtml}</tr>`;
+  return `<tr class="${tableClasses.row} ${className}">${cellsHtml}</tr>`;
 }

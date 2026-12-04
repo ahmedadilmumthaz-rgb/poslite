@@ -6,7 +6,8 @@ import { bus, EVENTS } from '../src/core/events.js';
 import { auth } from '../src/core/auth.js';
 import { permissions } from '../src/core/permissions.js';
 import { tenant } from '../src/core/tenant.js';
-import { shiftManager, openOpeningFloatModal } from '../src/modules/pos/index.js';
+import { shiftManager, openOpeningFloatModal, openDrawerActionsModal } from '../src/modules/pos/index.js';
+import { openPinSwitchModal } from '../src/modules/pos/pin-switch.js';
 import { syncEngine } from './sync-engine.js';
 import { offlineDB } from './offline-db.js';
 import { toast } from './toast.js';
@@ -17,6 +18,8 @@ import { renderCheckoutSidebar } from './components/checkout.js';
 import { renderProductsComponent } from './components/products.js';
 import { renderCategoriesComponent } from './components/categories.js';
 import { renderOrdersComponent } from './components/orders.js';
+import { renderCustomersComponent } from './components/customers.js';
+import { renderExpensesComponent } from './components/expenses.js';
 import { renderReportsComponent } from './components/reports.js';
 import { renderSettingsComponent } from './components/settings.js';
 import { renderKitchenComponent } from './components/kitchen.js';
@@ -24,6 +27,7 @@ import { renderTenantsComponent } from './components/tenants.js';
 import { renderAdminDashboard } from './components/admin.js';
 import { openDailyClosingModal } from './components/closing.js';
 import { renderOnboardingWizard } from './components/onboarding.js';
+import { playServerPagingChime, playAggregatorOrderChime } from './utils/scanner.js';
 
 let currentRoute = 'home';
 let appReady = false;
@@ -601,6 +605,9 @@ function renderSaasHeader() {
           <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
           <span>Shift: ${shiftManager.getCurrentShift()?.cashierName || 'Active'}</span>
         </div>
+        <button id="header-drawer-actions-btn" class="hidden sm:flex items-center gap-1 text-[11px] font-extrabold text-slate-700 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 shadow-sm transition cursor-pointer" title="Record Pay-Out, Pay-In, or Safe Drop">
+          <span>💵 Drawer</span>
+        </button>
       ` : `
         <button id="start-shift-btn" class="hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
           <span class="text-sm">🔓</span>
@@ -620,6 +627,11 @@ function renderSaasHeader() {
         <span class="font-extrabold text-slate-800">${currentUser?.name || 'Store User'}</span>
         <span class="px-1.5 py-0.5 rounded-md ${role === 'SUPER_ADMIN' ? 'bg-orange-500 text-white' : role === 'MANAGER' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'} text-[10px] font-black uppercase">${role}</span>
       </div>
+
+      <button id="pin-switch-user-btn" class="h-9 px-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200/80 font-extrabold text-xs flex items-center gap-1 transition cursor-pointer shadow-sm" title="Quick Cashier Switch (4-Digit PIN)">
+        <span>🔒</span>
+        <span class="hidden md:inline">Switch</span>
+      </button>
 
       <button id="logout-btn" class="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition cursor-pointer" title="Sign out">
         ↗
@@ -643,6 +655,16 @@ function renderSaasHeader() {
     });
   });
 
+  // Drawer Actions (Pay-Out, Pay-In, Safe Drop)
+  document.getElementById('header-drawer-actions-btn')?.addEventListener('click', () => {
+    openDrawerActionsModal();
+  });
+
+  // Quick Cashier Switch (4-Digit PIN)
+  document.getElementById('pin-switch-user-btn')?.addEventListener('click', () => {
+    openPinSwitchModal();
+  });
+
   // Sidebar toggle from header bar
   document.getElementById('sidebar-toggle-btn')?.addEventListener('click', toggleSidebar);
 
@@ -661,12 +683,20 @@ function updateSyncBadge() {
   if (!badge) return;
 
   const online = navigator.onLine;
-  if (online) {
-    badge.className = 'hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200';
-    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Online</span>';
+  const isRealtime = syncEngine.isRealtimeConnected;
+
+  if (online && isRealtime) {
+    badge.className = 'hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 cursor-pointer shadow-xs hover:bg-emerald-100 transition';
+    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Live LAN Sync ⚡</span>';
+    badge.title = 'Real-time multi-terminal SSE push stream connected (click for diagnostics)';
+  } else if (online) {
+    badge.className = 'hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200 cursor-pointer shadow-xs hover:bg-blue-100 transition';
+    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span><span>Polling Sync (15s)</span>';
+    badge.title = 'Connected via background polling (click for diagnostics)';
   } else {
-    badge.className = 'hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200';
-    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>Offline</span>';
+    badge.className = 'hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200 cursor-pointer shadow-xs hover:bg-amber-100 transition';
+    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>Offline Mode (IDB)</span>';
+    badge.title = 'Operating offline; actions queued in IndexedDB (click for diagnostics)';
   }
 }
 
@@ -710,8 +740,10 @@ function renderApp() {
   const userRole = auth.getCurrentUser()?.role || store.settings.userRole || 'CASHIER';
   const tenantsBtn = document.querySelector('button[data-route="tenants"]');
   const adminBtn = document.querySelector('button[data-route="admin"]');
+  const expensesBtn = document.querySelector('button[data-route="expenses"]');
   if (tenantsBtn) tenantsBtn.classList.toggle('hidden', userRole !== 'SUPER_ADMIN');
   if (adminBtn) adminBtn.classList.toggle('hidden', !['SUPER_ADMIN', 'OWNER'].includes(userRole));
+  if (expensesBtn) expensesBtn.classList.toggle('hidden', !['SUPER_ADMIN', 'OWNER', 'MANAGER'].includes(userRole));
 
   if (currentRoute === 'home') {
     if (cartSidebar) cartSidebar.style.display = 'block';
@@ -733,6 +765,14 @@ function renderApp() {
       renderCategoriesComponent(mainContent);
     } else if (currentRoute === 'orders') {
       renderOrdersComponent(mainContent);
+    } else if (currentRoute === 'customers') {
+      renderCustomersComponent(mainContent);
+    } else if (currentRoute === 'expenses') {
+      if (permissions.can('manage_expenses')) {
+        renderExpensesComponent(mainContent);
+      } else {
+        mainContent.innerHTML = '<div class="p-8 text-center text-slate-500 font-bold">Access Denied. Manager or Owner access required.</div>';
+      }
     } else if (currentRoute === 'reports') {
       renderReportsComponent(mainContent);
     } else if (currentRoute === 'settings') {
@@ -808,6 +848,22 @@ async function bootApp() {
   bus.on(EVENTS.CART_CLEARED, () => {
     const cartSidebar = document.getElementById('cart-sidebar-container');
     if (cartSidebar && currentRoute === 'home') renderCheckoutSidebar(cartSidebar);
+  });
+
+  // Kitchen Server Paging Bell Listener
+  bus.on(EVENTS.KITCHEN_PAGE, (data) => {
+    try {
+      playServerPagingChime();
+    } catch (e) {}
+    showFloatingServerPagingBanner(data);
+  });
+
+  // Aggregator Inbound Order Notification
+  bus.on(EVENTS.AGGREGATOR_ORDER_RECEIVED, (data) => {
+    try {
+      playAggregatorOrderChime();
+    } catch (e) {}
+    toast.info(`🛵 Inbound ${data.order?.channel || 'Delivery'} Order ${data.order?.channelOrderId || ''} received!`);
   });
 
   // Sync status listeners
@@ -1015,3 +1071,35 @@ function renderAcceptInviteScreen(token) {
     }
   });
 }
+
+function showFloatingServerPagingBanner(data = {}) {
+  let existing = document.getElementById('kds-server-paging-banner');
+  if (!existing) {
+    existing = document.createElement('div');
+    existing.id = 'kds-server-paging-banner';
+    existing.className = 'fixed top-4 right-4 z-50 max-w-sm w-full bg-slate-900 border-2 border-amber-400 text-white p-4 rounded-2xl shadow-2xl shadow-amber-500/20 animate-bounce flex items-center justify-between gap-3';
+    document.body.appendChild(existing);
+  }
+  existing.innerHTML = `
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center text-xl shrink-0">
+        📢
+      </div>
+      <div>
+        <div class="text-xs font-black uppercase text-amber-400 tracking-wider">KITCHEN CALL · SERVER PAGE</div>
+        <div class="text-sm font-black text-white">${data.tableName ? `Table ${data.tableName}` : 'Expediter Pass'}</div>
+        <div class="text-[11px] text-slate-300">Order ready on pass — please run to table</div>
+      </div>
+    </div>
+    <button id="dismiss-paging-banner-btn" class="px-2.5 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl transition cursor-pointer">
+      Dismiss
+    </button>
+  `;
+  document.getElementById('dismiss-paging-banner-btn')?.addEventListener('click', () => {
+    existing.remove();
+  });
+  setTimeout(() => {
+    existing?.remove();
+  }, 10000);
+}
+

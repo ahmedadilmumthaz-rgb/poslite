@@ -32,6 +32,30 @@ const statusConfig = {
     border: 'border-slate-200',
     dot: 'bg-slate-400',
     pulse: false
+  },
+  PARTIALLY_REFUNDED: {
+    label: 'Partial Refund',
+    bg: 'bg-amber-100',
+    text: 'text-amber-900',
+    border: 'border-amber-300',
+    dot: 'bg-amber-500',
+    pulse: false
+  },
+  REFUNDED: {
+    label: 'Refunded',
+    bg: 'bg-rose-100',
+    text: 'text-rose-800',
+    border: 'border-rose-200',
+    dot: 'bg-rose-500',
+    pulse: false
+  },
+  CANCELLED: {
+    label: 'Cancelled',
+    bg: 'bg-slate-100',
+    text: 'text-slate-500',
+    border: 'border-slate-200',
+    dot: 'bg-slate-400',
+    pulse: false
   }
 };
 
@@ -75,11 +99,16 @@ export function BoliOrderTypeBadge({ orderType = 'TAKEOUT' }) {
  * Renders a payment method badge.
  */
 export function BoliPaymentBadge({ method = 'cash' }) {
+  const m = String(method || '').toLowerCase().replace(/_/g, '');
   const config = {
     cash: { label: '💵 Cash', bg: 'bg-emerald-50', text: 'text-emerald-700' },
     card: { label: '💳 Card', bg: 'bg-indigo-50', text: 'text-indigo-700' },
-    qr: { label: '📱 QR', bg: 'bg-pink-50', text: 'text-pink-700' }
-  }[method] || { label: '💵 Cash', bg: 'bg-emerald-50', text: 'text-emerald-700' };
+    qr: { label: '📱 QR', bg: 'bg-pink-50', text: 'text-pink-700' },
+    banktransfer: { label: '🏦 Bank Transfer', bg: 'bg-blue-50', text: 'text-blue-700' },
+    bank: { label: '🏦 Bank Transfer', bg: 'bg-blue-50', text: 'text-blue-700' },
+    account: { label: '🧾 Account (Credit)', bg: 'bg-amber-50', text: 'text-amber-700' },
+    customeraccount: { label: '🧾 Account (Credit)', bg: 'bg-amber-50', text: 'text-amber-700' }
+  }[m] || { label: '💠 Other', bg: 'bg-slate-100', text: 'text-slate-600' };
 
   return `
     <span class="inline-block px-2.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wide ${config.bg} ${config.text}">

@@ -126,7 +126,8 @@ export const cardClasses = {
 
 export const inputClasses = {
   base: `w-full h-11 rounded-xl border border-slate-200 px-3 text-sm focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 focus:outline-none transition`,
-  lg: `w-full h-12 rounded-2xl border border-slate-200 px-4 text-base font-semibold focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 focus:outline-none transition`
+  lg: `w-full h-12 rounded-2xl border border-slate-200 px-4 text-base font-semibold focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 focus:outline-none transition`,
+  textarea: `w-full p-3 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 focus:outline-none transition resize-none`
 };
 
 export const badgeClasses = {
@@ -136,4 +137,50 @@ export const badgeClasses = {
   danger: `px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-600 border border-red-200`,
   neutral: `px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200`,
   dark: `px-2.5 py-1 rounded-full text-xs font-black bg-slate-900 text-white`
+};
+
+// Pill count badge (compact, solid fill for counts).
+// Same variant set as badgeClasses but solid-fill for dense number contexts.
+export const countBadgeClasses = {
+  primary: `px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500 text-white`,
+  success: `px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white`,
+  warning: `px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white`,
+  danger: `px-2 py-0.5 rounded-full text-[10px] font-black bg-red-500 text-white`,
+  neutral: `px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-200 text-slate-700`
+};
+
+export const modalSizes = {
+  sm: 'max-w-sm',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl'
+};
+
+export const modalClasses = {
+  overlay: `fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in`,
+  panel: `bg-white rounded-3xl w-full shadow-2xl animate-scale-up border border-slate-100 max-h-[90vh] flex flex-col`,
+  header: `flex items-center justify-between px-6 py-5 border-b border-slate-100 shrink-0`,
+  title: `text-xl font-extrabold text-slate-900`,
+  close: `w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center transition`,
+  body: `px-6 py-5 overflow-y-auto flex-1`,
+  footer: `px-6 py-4 border-t border-slate-100 shrink-0`
+};
+
+export const statClasses = {
+  card: `bg-white rounded-3xl p-6 border border-slate-100 shadow-sm`,
+  content: `min-w-0 flex-1`,
+  label: `text-xs font-bold uppercase text-slate-400 tracking-wider`,
+  value: `text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 break-words leading-tight`,
+  subtext: `text-xs font-semibold mt-1`,
+  icon: `w-12 h-12 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center text-xl shrink-0`
+};
+
+export const tableClasses = {
+  shell: `bg-white rounded-3xl border border-slate-100 shadow-sm overflow-x-auto`,
+  headerRow: `bg-slate-50 border-b border-slate-100 text-slate-400 uppercase text-[11px] font-bold tracking-wider`,
+  headerCell: `px-6 py-4`,
+  row: `hover:bg-slate-50/80 transition border-b border-slate-100`,
+  cell: `px-6 py-4`,
+  emptyRow: `py-12 text-center text-slate-400 text-sm`,
+  emptyIcon: `w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto text-2xl mb-3`
 };

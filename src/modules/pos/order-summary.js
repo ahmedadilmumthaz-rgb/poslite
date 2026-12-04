@@ -1,17 +1,38 @@
 // BoliFlow Design System — Order Summary (POS)
 
 import { formatCurrency } from '../../../js/utils/formatters.js';
+import { store } from '../../../js/store.js';
 
 /**
- * Renders the order totals section (subtotal, discount, tax, total).
+ * Renders the order totals section (subtotal, discount, tax, service charge, total).
  * @param {Object} opts
  * @param {Object} opts.calculations - From store.getCartCalculations()
  * @param {string} opts.currencySymbol
  * @param {number} opts.taxRate
+ * @param {boolean} [opts.taxEnabled]
+ * @param {boolean} [opts.serviceChargeEnabled]
+ * @param {number} [opts.serviceChargeRate]
  * @returns {string} HTML string
  */
-export function BoliOrderSummary({ calculations, currencySymbol = '$', taxRate = 6 }) {
-  const { subtotal = 0, discountAmount = 0, taxAmount = 0, grandTotal = 0 } = calculations || {};
+export function BoliOrderSummary({ calculations, currencySymbol = '$', taxRate = 6, taxEnabled = true, taxLabel = 'Tax', serviceChargeEnabled = false, serviceChargeRate = 0 }) {
+  const { subtotal = 0, discountAmount = 0, taxAmount = 0, serviceChargeAmount = 0, grandTotal = 0 } = calculations || {};
+  const currentTaxLabel = taxLabel || calculations?.taxLabel || 'Tax';
+  const currentTaxRate = taxRate !== undefined ? taxRate : (calculations?.taxRate || 0);
+  const currentServiceRate = serviceChargeRate !== undefined ? serviceChargeRate : (calculations?.serviceChargeRate || 0);
+
+  const taxLine = (taxEnabled && currentTaxRate > 0) ? `
+      <div class="flex justify-between text-slate-500 font-medium">
+        <span>${currentTaxLabel} (${currentTaxRate}%)</span>
+        <span class="font-bold text-slate-800">${formatCurrency(taxAmount, currencySymbol)}</span>
+      </div>
+  ` : '';
+
+  const serviceChargeLine = (serviceChargeEnabled && currentServiceRate > 0) ? `
+      <div class="flex justify-between text-slate-500 font-medium">
+        <span>Service charge (${currentServiceRate}%)</span>
+        <span class="font-bold text-slate-800">${formatCurrency(serviceChargeAmount, currencySymbol)}</span>
+      </div>
+  ` : '';
 
   return `
     <div class="space-y-2 text-xs">
@@ -27,13 +48,31 @@ export function BoliOrderSummary({ calculations, currencySymbol = '$', taxRate =
         </span>
       </div>
 
-      <div class="flex justify-between text-slate-500 font-medium">
-        <span>Sales tax (${taxRate}%)</span>
-        <span class="font-bold text-slate-800">${formatCurrency(taxAmount, currencySymbol)}</span>
-      </div>
+      ${calculations?.loyaltyDiscount > 0 ? `
+        <div class="flex justify-between text-amber-700 font-medium">
+          <span>⭐ Loyalty Points (${calculations.redeemedPoints} pts)</span>
+          <span class="font-bold text-amber-600">-${formatCurrency(calculations.loyaltyDiscount, currencySymbol)}</span>
+        </div>
+      ` : ''}
 
-      <div class="flex justify-between text-xl font-extrabold text-slate-900 pt-2 border-t border-slate-200">
-        <span>Total</span>
+      ${taxLine}
+
+      ${serviceChargeLine}
+      ${calculations?.deliveryFee > 0 ? `
+        <div class="flex justify-between text-slate-500 font-medium">
+          <span>🛵 Delivery Fee</span>
+          <span class="font-bold text-slate-800">${formatCurrency(calculations.deliveryFee, currencySymbol)}</span>
+        </div>
+      ` : ''}
+      <div class="flex justify-between items-baseline text-xl font-extrabold text-slate-900 pt-2 border-t border-slate-200">
+        <div>
+          <span>Total</span>
+          ${(store.settings?.fxEnabled !== false && store.settings?.secondaryCurrencyRate && store.convertToSecondary) ? `
+            <div class="text-[11px] font-bold text-slate-400">
+              ≈ ${store.settings.secondaryCurrencySymbol || '€'}${store.convertToSecondary(grandTotal)} ${store.settings.secondaryCurrencyCode || 'EUR'}
+            </div>
+          ` : ''}
+        </div>
         <span class="text-slate-900">${formatCurrency(grandTotal, currencySymbol)}</span>
       </div>
     </div>

@@ -108,6 +108,16 @@ class ApiClient {
     return this.request('/auth/me');
   }
 
+  async pinSwitch(pin, userId) {
+    const data = await this.request('/auth/pin-switch', {
+      method: 'POST',
+      body: JSON.stringify({ pin, userId }),
+    });
+    if (data.accessToken) this.setToken(data.accessToken);
+    if (data.refreshToken) this.setRefreshToken(data.refreshToken);
+    return data;
+  }
+
   // ── Products ──────────────────────────────────────────
   async getProducts() {
     return this.request('/products');
@@ -166,6 +176,26 @@ class ApiClient {
     });
   }
 
+  async updateCustomer(id, data) {
+    return this.request(`/customers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteCustomer(id) {
+    return this.request(`/customers/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async recordCustomerPayment(customerId, data) {
+    return this.request(`/customers/${customerId}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
   // ── Outlets ───────────────────────────────────────────
   async getOutlets() {
     return this.request('/outlets');
@@ -213,9 +243,24 @@ class ApiClient {
     });
   }
 
-  async refundOrder(id) {
+  async updateDeliveryStatus(id, data) {
+    return this.request(`/orders/${id}/delivery`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async refundOrder(id, data = {}) {
     return this.request(`/orders/${id}/refund`, {
       method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async emailReceipt(id, email, customerName) {
+    return this.request(`/orders/${id}/email-receipt`, {
+      method: 'POST',
+      body: JSON.stringify({ email, customerName }),
     });
   }
 
@@ -238,27 +283,98 @@ class ApiClient {
     });
   }
 
+  // ── Timeclock & Attendance ────────────────────────────
+  async getTimeclockStatus(pin) {
+    return this.request(`/timeclock/status?pin=${encodeURIComponent(pin)}`);
+  }
+
+  async timeclockClockIn(pin, notes = '') {
+    return this.request('/timeclock/clock-in', {
+      method: 'POST',
+      body: JSON.stringify({ pin, notes }),
+    });
+  }
+
+  async timeclockBreak(pin, action) {
+    return this.request('/timeclock/break', {
+      method: 'POST',
+      body: JSON.stringify({ pin, action }),
+    });
+  }
+
+  async timeclockClockOut(pin, notes = '') {
+    return this.request('/timeclock/clock-out', {
+      method: 'POST',
+      body: JSON.stringify({ pin, notes }),
+    });
+  }
+
+  async getTimeclockEntries(params = {}) {
+    const qs = Object.keys(params).length > 0 ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/timeclock/entries${qs}`);
+  }
+
   // ── Reports ───────────────────────────────────────────
-  async getDailySales() {
-    return this.request('/reports/daily-sales');
+  async getDailySales(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/reports/daily-sales${qs}`);
   }
 
-  async getTopProducts() {
-    return this.request('/reports/top-products');
+  async getTopProducts(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/reports/top-products${qs}`);
   }
 
-  async getRevenueByType() {
-    return this.request('/reports/revenue-by-type');
+  async getRevenueByType(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/reports/revenue-by-type${qs}`);
   }
 
-  async getPaymentBreakdown() {
-    return this.request('/reports/payment-breakdown');
+  async getPaymentBreakdown(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/reports/payment-breakdown${qs}`);
+  }
+
+  async getFinancialSummary(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/reports/financial-summary${qs}`);
   }
 
   async sendDailyZReport(data) {
     return this.request('/reports/send-z-report', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  }
+
+  // ── Expenses ──────────────────────────────────────────
+  async getExpenses(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/expenses${qs}`);
+  }
+
+  async getExpenseSummary(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return this.request(`/expenses/summary${qs}`);
+  }
+
+  async createExpense(data) {
+    return this.request('/expenses', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateExpense(id, data) {
+    return this.request(`/expenses/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteExpense(id) {
+    return this.request(`/expenses/${id}`, {
+      method: 'DELETE',
     });
   }
 
@@ -279,6 +395,13 @@ class ApiClient {
     return this.request(`/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
+    });
+  }
+
+  async setUserPin(id, pin) {
+    return this.request(`/users/${id}/pin`, {
+      method: 'PUT',
+      body: JSON.stringify({ pin }),
     });
   }
 
@@ -369,6 +492,44 @@ class ApiClient {
     return this.request(`/tenants/${id}`, { method: 'DELETE' });
   }
 
+  // ── Platform Assets (domains & buckets, SUPER_ADMIN) ──
+  async getDomains(tenantId) {
+    return this.request(`/platform-assets/${tenantId}/domains`);
+  }
+
+  async addDomain(tenantId, domain) {
+    return this.request(`/platform-assets/${tenantId}/domains`, {
+      method: 'POST',
+      body: JSON.stringify({ domain }),
+    });
+  }
+
+  async deleteDomain(tenantId, id) {
+    return this.request(`/platform-assets/${tenantId}/domains/${id}`, { method: 'DELETE' });
+  }
+
+  async getBuckets(tenantId) {
+    return this.request(`/platform-assets/${tenantId}/buckets`);
+  }
+
+  async addBucket(tenantId, name, visibility) {
+    return this.request(`/platform-assets/${tenantId}/buckets`, {
+      method: 'POST',
+      body: JSON.stringify({ name, visibility }),
+    });
+  }
+
+  async setBucketVisibility(tenantId, id, visibility) {
+    return this.request(`/platform-assets/${tenantId}/buckets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ visibility }),
+    });
+  }
+
+  async deleteBucket(tenantId, id) {
+    return this.request(`/platform-assets/${tenantId}/buckets/${id}`, { method: 'DELETE' });
+  }
+
   // ── Users (team members) ────────────────────────────
   async getUsers(tenantId) {
     const qs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
@@ -399,31 +560,258 @@ class ApiClient {
   }
 
   async approveAccessRequest(id) {
-    return this.request(`/admin/access-requests/${id}/approve`, { method: 'POST' });
+    return this.request(`/admin/access-requests/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
   }
 
   async rejectAccessRequest(id) {
-    return this.request(`/admin/access-requests/${id}/reject`, { method: 'POST' });
+    return this.request(`/admin/access-requests/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  // ── Upgrade Requests ────────────────────────────────
+  async requestUpgrade(data) {
+    return this.request('/upgrade-requests', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getUpgradePaymentInfo() {
+    return this.request('/upgrade-requests/info');
+  }
+
+  async attachUpgradeReceipt(id, data) {
+    return this.request(`/upgrade-requests/${id}/receipt`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getUpgradeRequests(status) {
+    const qs = status ? `?status=${status}` : '';
+    return this.request(`/admin/upgrade-requests${qs}`);
+  }
+
+  async resolveUpgradeRequest(id, action, data) {
+    return this.request(`/admin/upgrade-requests/${id}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    });
   }
 
   // ── File Upload ──────────────────────────────────
   async uploadImage(file) {
-    const formData = new FormData();
-    formData.append('file', file);
+    // Try uploading to server S3 / R2 storage
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
 
-    const token = this.getToken();
-    const response = await fetch(`${this.baseUrl}/uploads`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
+      const token = this.getToken();
+      const response = await fetch(`${this.baseUrl}/uploads`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
 
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({ error: 'Upload failed' }));
-      throw new Error(err.error || `Upload failed: ${response.status}`);
+      if (response.ok) {
+        const res = await response.json();
+        let fileUrl = res.url || '';
+        if (fileUrl.startsWith('/')) {
+          try {
+            const origin = this.baseUrl.startsWith('http') ? new URL(this.baseUrl).origin : window.location.origin;
+            fileUrl = `${origin}${fileUrl}`;
+          } catch {
+            fileUrl = `${window.location.origin}${fileUrl}`;
+          }
+        }
+        return { url: fileUrl, key: res.key, bucket: res.bucket };
+      }
+    } catch (err) {
+      console.warn('[API] S3 upload request failed, falling back to local image data:', err);
     }
 
-    return response.json();
+    // Fallback: Convert file directly to client Data URL so user is never blocked
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve({ url: e.target.result });
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ── Suppliers & Vendors ──────────────────────────
+  async getSuppliers() {
+    return this.request('/suppliers');
+  }
+
+  async createSupplier(data) {
+    return this.request('/suppliers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateSupplier(id, data) {
+    return this.request(`/suppliers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteSupplier(id) {
+    return this.request(`/suppliers/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // ── Purchase Orders & Stock Intake ───────────────
+  async getPurchaseOrders(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/purchase-orders${qs ? '?' + qs : ''}`);
+  }
+
+  async createPurchaseOrder(data) {
+    return this.request('/purchase-orders', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPurchaseOrder(id) {
+    return this.request(`/purchase-orders/${id}`);
+  }
+
+  async updatePurchaseOrder(id, data) {
+    return this.request(`/purchase-orders/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async receivePurchaseOrder(id) {
+    return this.request(`/purchase-orders/${id}/receive`, {
+      method: 'POST',
+    });
+  }
+
+  async deletePurchaseOrder(id) {
+    return this.request(`/purchase-orders/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // ── Multi-Outlet Stock Transfers ─────────────────
+  async getStockTransfers(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/stock-transfers${qs ? '?' + qs : ''}`);
+  }
+
+  async createStockTransfer(data) {
+    return this.request('/stock-transfers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getStockTransfer(id) {
+    return this.request(`/stock-transfers/${id}`);
+  }
+
+  async dispatchStockTransfer(id) {
+    return this.request(`/stock-transfers/${id}/dispatch`, {
+      method: 'POST',
+    });
+  }
+
+  async receiveStockTransfer(id) {
+    return this.request(`/stock-transfers/${id}/receive`, {
+      method: 'POST',
+    });
+  }
+
+  async deleteStockTransfer(id) {
+    return this.request(`/stock-transfers/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // ── Gift Cards & Stored-Value ─────────────────────
+  async getGiftCards(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/gift-cards${qs ? '?' + qs : ''}`);
+  }
+
+  async lookupGiftCard(cardNumber) {
+    return this.request(`/gift-cards/lookup/${encodeURIComponent(cardNumber)}`);
+  }
+
+  async issueGiftCard(data) {
+    return this.request('/gift-cards', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async reloadGiftCard(id, amount, notes = '') {
+    return this.request(`/gift-cards/${id}/reload`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, notes }),
+    });
+  }
+
+  async redeemGiftCard(id, amount, orderId = null, notes = '') {
+    return this.request(`/gift-cards/${id}/redeem`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, orderId, notes }),
+    });
+  }
+
+  async voidGiftCard(id) {
+    return this.request(`/gift-cards/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // ── Table Reservations ────────────────────────────
+  async getReservations(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/reservations${qs ? '?' + qs : ''}`);
+  }
+
+  async getReservation(id) {
+    return this.request(`/reservations/${id}`);
+  }
+
+  async createReservation(data) {
+    return this.request('/reservations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateReservation(id, data) {
+    return this.request(`/reservations/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async seatReservation(id, data = {}) {
+    return this.request(`/reservations/${id}/seat`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteReservation(id) {
+    return this.request(`/reservations/${id}`, {
+      method: 'DELETE',
+    });
   }
 }
 

@@ -20,9 +20,13 @@ class HoldOrdersManager {
   holdOrder(cart, label = '') {
     const heldOrder = {
       id: `H-${Date.now().toString(36).toUpperCase()}`,
+      heldId: `H-${Date.now().toString(36).toUpperCase()}`,
       label: label || this.generateLabel(cart),
       items: [...cart.items],
       orderType: cart.orderType,
+      tableId: cart.tableId || null,
+      tableName: cart.tableName || null,
+      total: cart.items.reduce((sum, it) => sum + (it.price * (it.qty || 1)), 0),
       customerId: cart.customerId,
       customerPhone: cart.customerPhone,
       discountType: cart.discountType,
@@ -35,6 +39,66 @@ class HoldOrdersManager {
     this.save();
     bus.emit(EVENTS.CART_CLEARED, { held: true });
     return heldOrder;
+  }
+
+  /**
+   * Move / transfer a held order tab from one table to another.
+   * @param {string} heldOrderId
+   * @param {string} newTableId
+   * @param {string} newTableName
+   * @returns {Object|null}
+   */
+  moveTable(heldOrderId, newTableId, newTableName) {
+    const held = this.heldOrders.find(h => h.id === heldOrderId || h.heldId === heldOrderId);
+    if (!held) return null;
+
+    held.tableId = newTableId;
+    held.tableName = newTableName;
+    held.label = newTableName;
+    this.save();
+    bus.emit(EVENTS.CART_UPDATED, { movedTable: true, held });
+    return held;
+  }
+
+  /**
+   * Merge two held orders into one combined check.
+   * Items from sourceHeldId are moved into targetHeldId, and sourceHeldId is removed.
+   * @param {string} sourceHeldId
+   * @param {string} targetHeldId
+   * @returns {Object|null} Merged held order
+   */
+  mergeTables(sourceHeldId, targetHeldId) {
+    const sIndex = this.heldOrders.findIndex(h => h.id === sourceHeldId || h.heldId === sourceHeldId);
+    const tIndex = this.heldOrders.findIndex(h => h.id === targetHeldId || h.heldId === targetHeldId);
+    if (sIndex === -1 || tIndex === -1 || sIndex === tIndex) return null;
+
+    const source = this.heldOrders[sIndex];
+    const target = this.heldOrders[tIndex];
+
+    // Combine items
+    (source.items || []).forEach(sItem => {
+      const existing = (target.items || []).find(tItem => 
+        tItem.id === sItem.id && 
+        tItem.variantId === sItem.variantId &&
+        JSON.stringify(tItem.selectedModifiers || []) === JSON.stringify(sItem.selectedModifiers || [])
+      );
+      if (existing) {
+        existing.qty = (existing.qty || 1) + (sItem.qty || 1);
+      } else {
+        target.items.push({ ...sItem });
+      }
+    });
+
+    if (source.notes) {
+      target.notes = target.notes ? `${target.notes} | ${source.notes}` : source.notes;
+    }
+
+    target.total = target.items.reduce((sum, it) => sum + (it.price * (it.qty || 1)), 0);
+
+    this.heldOrders.splice(sIndex, 1);
+    this.save();
+    bus.emit(EVENTS.CART_UPDATED, { mergedTables: true, target });
+    return target;
   }
 
   /**

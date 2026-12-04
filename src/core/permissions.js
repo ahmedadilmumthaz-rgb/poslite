@@ -15,7 +15,8 @@ const ROLE_PERMISSIONS = {
     'process_refunds',
     'hold_orders',
     'split_payments',
-    'daily_closing'
+    'daily_closing',
+    'manage_expenses'
   ],
   'OWNER': [
     'manage_settings',
@@ -27,7 +28,8 @@ const ROLE_PERMISSIONS = {
     'process_refunds',
     'hold_orders',
     'split_payments',
-    'daily_closing'
+    'daily_closing',
+    'manage_expenses'
   ],
   'MANAGER': [
     'manage_settings',
@@ -40,7 +42,8 @@ const ROLE_PERMISSIONS = {
     'process_refunds',
     'hold_orders',
     'split_payments',
-    'daily_closing'
+    'daily_closing',
+    'manage_expenses'
   ],
   'CASHIER': [
     'manage_orders',

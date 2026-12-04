@@ -1,5 +1,7 @@
 // BoliFlow Design System — Stat Card Component
 
+import { statClasses } from '../core/theme.js';
+
 /**
  * Renders a BoliStatCard.
  * @param {Object} opts
@@ -14,15 +16,15 @@
  */
 export function BoliStatCard({ label = '', value = '', subtext = '', icon = '', trend = '', trendColor = '', className = '' }) {
   return `
-    <div class="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm ${className}">
-      <div class="flex items-center justify-between">
-        <div>
-          <div class="text-xs font-bold uppercase text-slate-400 tracking-wider">${label}</div>
-          <div class="text-3xl font-extrabold text-slate-900 mt-2">${value}</div>
-          ${subtext ? `<div class="text-xs ${trendColor || 'text-slate-400'} font-semibold mt-1">${subtext}</div>` : ''}
+    <div class="${statClasses.card} ${className}">
+      <div class="flex items-center justify-between gap-3">
+        <div class="${statClasses.content}">
+          <div class="${statClasses.label}">${label}</div>
+          <div class="${statClasses.value}">${value}</div>
+          ${subtext ? `<div class="${statClasses.subtext} ${trendColor || 'text-slate-400'}">${subtext}</div>` : ''}
         </div>
         ${icon ? `
-          <div class="w-12 h-12 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center text-xl">
+          <div class="${statClasses.icon}">
             ${icon}
           </div>
         ` : ''}
@@ -33,11 +35,23 @@ export function BoliStatCard({ label = '', value = '', subtext = '', icon = '', 
 
 /**
  * Renders a stat card group (multiple stats in a row).
+ * @param {Object} opts
+ * @param {Array<Object>} [opts.stats] - Stat card configs passed to BoliStatCard
+ * @param {string} [opts.cols] - '1' | '2' | '3' | '4' column layout (default: 4 on desktop)
+ * @param {string} [opts.className] - Additional grid classes
+ * @returns {string} HTML string
  */
-export function BoliStatGroup({ stats = [], className = '' }) {
+export function BoliStatGroup({ stats = [], cols = '4', className = '' }) {
+  const gridCols = {
+    '1': 'grid-cols-1',
+    '2': 'grid-cols-1 sm:grid-cols-2',
+    '3': 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+    '4': 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+  }[cols] || 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+
   const statsHtml = stats.map(stat => BoliStatCard(stat)).join('');
   return `
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 ${className}">
+    <div class="grid ${gridCols} gap-4 sm:gap-5 ${className}">
       ${statsHtml}
     </div>
   `;

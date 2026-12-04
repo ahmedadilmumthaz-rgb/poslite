@@ -356,10 +356,10 @@ export function BoliButton({ id, label, icon, variant = 'primary', ... }) {
 │                      │                            │
 │  ┌───────────────────▼───────────────────┐       │
 │  │           Caddy (HTTPS)                │       │
-│  │     app.l.boliflow.com → frontend      │       │
-│  │     api.l.boliflow.com → api           │       │
-│  │     files.l.boliflow.com → minio       │       │
-│  │     status.l.boliflow.com → uptime-kuma│       │
+│  │     app.boliflow.com → frontend      │       │
+│  │     api.boliflow.com → api           │       │
+│  │     files.boliflow.com → minio       │       │
+│  │     status.boliflow.com → uptime-kuma│       │
 │  └───────────────────────────────────────┘       │
 │                                                   │
 │  ┌──────────┐  ┌──────────┐                      │
@@ -373,10 +373,10 @@ export function BoliButton({ id, label, icon, variant = 'primary', ... }) {
 
 | Subdomain | Service | Purpose |
 |-----------|---------|---------|
-| `app.l.boliflow.com` | Frontend (nginx) | POS interface |
-| `api.l.boliflow.com` | Backend (Fastify) | REST API |
-| `files.l.boliflow.com` | MinIO | File storage |
-| `status.l.boliflow.com` | Uptime Kuma | Monitoring |
+| `app.boliflow.com` | Frontend (nginx) | POS interface |
+| `api.boliflow.com` | Backend (Fastify) | REST API |
+| `files.boliflow.com` | MinIO | File storage |
+| `status.boliflow.com` | Uptime Kuma | Monitoring |
 
 ### Local Network (no public IP)
 
