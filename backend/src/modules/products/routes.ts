@@ -1,6 +1,7 @@
 // BoliFlow API — Products Module
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 const createProductSchema = z.object({
@@ -12,7 +13,14 @@ const createProductSchema = z.object({
   unit: z.string().default('1 pc'),
   image: z.string().optional(),
   isSignature: z.boolean().default(false),
+  trackStock: z.boolean().default(false),
+  stock: z.number().nonnegative().optional(),
+  lowStockThreshold: z.number().int().nonnegative().optional(),
   modifierGroupIds: z.array(z.string()).optional(),
+  prepStation: z.string().optional().default('KITCHEN'),
+  variants: z.array(z.any()).optional().nullable(),
+  recipe: z.array(z.any()).optional().nullable(),
+  active: z.boolean().optional(),
 });
 
 const updateProductSchema = createProductSchema.partial();
@@ -52,12 +60,15 @@ export async function productRoutes(fastify: FastifyInstance) {
     preHandler: [fastify.authenticate, fastify.requirePermission('manage_products')],
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = createProductSchema.parse(request.body);
+    const { variants, recipe, ...rest } = body;
 
     const product = await fastify.prisma.product.create({
       data: {
         tenantId: request.tenantId,
-        ...body,
-      },
+        ...rest,
+        ...(variants !== undefined ? { variants: variants === null ? Prisma.JsonNull : variants } : {}),
+        ...(recipe !== undefined ? { recipe: recipe === null ? Prisma.JsonNull : recipe } : {}),
+      } as any,
       include: { category: true },
     });
 
@@ -70,10 +81,15 @@ export async function productRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     const body = updateProductSchema.parse(request.body);
+    const { variants, recipe, ...rest } = body;
 
     const product = await fastify.prisma.product.updateMany({
       where: { id, tenantId: request.tenantId },
-      data: body,
+      data: {
+        ...rest,
+        ...(variants !== undefined ? { variants: variants === null ? Prisma.JsonNull : variants } : {}),
+        ...(recipe !== undefined ? { recipe: recipe === null ? Prisma.JsonNull : recipe } : {}),
+      } as any,
     });
 
     if (product.count === 0) {

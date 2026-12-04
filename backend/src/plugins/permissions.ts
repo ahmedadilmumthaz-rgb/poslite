@@ -14,22 +14,23 @@ type Permission =
   | 'manage_shifts'
   | 'manage_users'
   | 'manage_tenants'
-  | 'manage_settings';
+  | 'manage_settings'
+  | 'manage_expenses';
 
 const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   SUPER_ADMIN: [
     'manage_tenants', 'manage_users', 'manage_products', 'manage_categories',
     'manage_customers', 'manage_orders', 'process_payments', 'refund_orders',
-    'view_reports', 'manage_shifts', 'manage_settings',
+    'view_reports', 'manage_shifts', 'manage_settings', 'manage_expenses',
   ],
   OWNER: [
     'manage_users', 'manage_products', 'manage_categories', 'manage_customers',
     'manage_orders', 'process_payments', 'refund_orders', 'view_reports',
-    'manage_shifts', 'manage_settings',
+    'manage_shifts', 'manage_settings', 'manage_expenses',
   ],
   MANAGER: [
     'manage_users', 'manage_settings', 'manage_products', 'manage_categories', 'manage_customers', 'manage_orders',
-    'process_payments', 'refund_orders', 'view_reports', 'manage_shifts',
+    'process_payments', 'refund_orders', 'view_reports', 'manage_shifts', 'manage_expenses',
   ],
   CASHIER: ['manage_customers', 'manage_orders', 'process_payments'],
   KITCHEN: ['manage_orders'],

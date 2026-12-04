@@ -9,11 +9,6 @@ const openShiftSchema = z.object({
   openingFloat: z.number().min(0),
 });
 
-const closeShiftSchema = z.object({
-  closingFloat: z.number().min(0),
-  notes: z.string().optional(),
-});
-
 export async function shiftRoutes(fastify: FastifyInstance) {
   // GET /api/shifts/current
   fastify.get('/current', {
@@ -50,6 +45,14 @@ export async function shiftRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = openShiftSchema.parse(request.body);
 
+    // Outlet must belong to the caller's tenant (prevents cross-tenant attach)
+    const outlet = await fastify.prisma.outlet.findFirst({
+      where: { id: body.outletId, tenantId: request.tenantId },
+    });
+    if (!outlet) {
+      return reply.status(400).send({ error: 'Invalid outlet' });
+    }
+
     // Check if user already has an open shift
     const existingShift = await fastify.prisma.shift.findFirst({
       where: {
@@ -63,12 +66,17 @@ export async function shiftRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ error: 'You already have an open shift' });
     }
 
+    const user = await fastify.prisma.user.findUnique({
+      where: { id: request.user.id },
+      select: { name: true, email: true },
+    });
+
     const shift = await fastify.prisma.shift.create({
       data: {
         tenantId: request.tenantId,
         outletId: body.outletId,
         userId: request.user.id,
-        cashierName: request.user.email, // TODO: Get from user profile
+        cashierName: user?.name || user?.email || request.user.email,
         counterName: body.counterName,
         openingFloat: body.openingFloat,
       },
@@ -78,12 +86,10 @@ export async function shiftRoutes(fastify: FastifyInstance) {
     return reply.status(201).send(shift);
   });
 
-  // POST /api/shifts/close
+  // POST /api/shifts/close — closes the caller's open shift (legacy)
   fastify.post('/close', {
     preHandler: [fastify.authenticate, fastify.requirePermission('manage_shifts')],
   }, async (request: FastifyRequest, reply: FastifyReply) => {
-    const body = closeShiftSchema.parse(request.body);
-
     const shift = await fastify.prisma.shift.findFirst({
       where: {
         tenantId: request.tenantId,
@@ -91,25 +97,55 @@ export async function shiftRoutes(fastify: FastifyInstance) {
         status: 'OPEN',
       },
     });
-
     if (!shift) {
       return reply.status(404).send({ error: 'No open shift found' });
     }
-
-    const variance = body.closingFloat - Number(shift.openingFloat);
-
-    const closedShift = await fastify.prisma.shift.update({
-      where: { id: shift.id },
-      data: {
-        status: 'CLOSED',
-        closingFloat: body.closingFloat,
-        variance,
-        notes: body.notes,
-        closedAt: new Date(),
-      },
-      include: { outlet: true },
-    });
-
-    return closedShift;
+    return closeShift(fastify, request, reply, shift.id);
   });
+
+  // POST /api/shifts/:id/close — close a specific open shift
+  fastify.post('/:id/close', {
+    preHandler: [fastify.authenticate, fastify.requirePermission('manage_shifts')],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as { id: string };
+    const shift = await fastify.prisma.shift.findFirst({
+      where: {
+        tenantId: request.tenantId,
+        id,
+        status: 'OPEN',
+      },
+    });
+    if (!shift) {
+      return reply.status(404).send({ error: 'Open shift not found' });
+    }
+    return closeShift(fastify, request, reply, shift.id);
+  });
+}
+
+async function closeShift(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, shiftId: string) {
+  const body = z.object({
+    closingFloat: z.number().min(0),
+    notes: z.string().optional(),
+  }).parse(request.body);
+
+  const shift = await fastify.prisma.shift.findUnique({ where: { id: shiftId } });
+  if (!shift) {
+    return reply.status(404).send({ error: 'Open shift not found' });
+  }
+
+  const variance = body.closingFloat - Number(shift.openingFloat);
+
+  const closedShift = await fastify.prisma.shift.update({
+    where: { id: shiftId },
+    data: {
+      status: 'CLOSED',
+      closingFloat: body.closingFloat,
+      variance,
+      notes: body.notes,
+      closedAt: new Date(),
+    },
+    include: { outlet: true },
+  });
+
+  return closedShift;
 }

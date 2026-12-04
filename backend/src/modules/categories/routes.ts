@@ -8,6 +8,7 @@ const createCategorySchema = z.object({
   icon: z.string().optional(),
   badgeColor: z.string().optional(),
   sortOrder: z.number().default(0),
+  active: z.boolean().optional(),
 });
 
 const updateCategorySchema = createCategorySchema.partial();

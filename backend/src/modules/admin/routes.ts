@@ -3,6 +3,7 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { logger } from '../../utils/logger';
+import { pingRedis } from '../../config/redis';
 
 interface HealthCheck {
   name: string;
@@ -47,54 +48,53 @@ async function checkDatabase(fastify: FastifyInstance): Promise<HealthCheck> {
 }
 
 async function checkRedis(fastify: FastifyInstance): Promise<HealthCheck> {
-  try {
-    const redisUrl = process.env.REDIS_URL;
-    if (!redisUrl) {
-      return { name: 'Redis', status: 'degraded', message: 'Not configured (optional)' };
-    }
+  const res = await pingRedis();
 
-    const start = Date.now();
-    const response = await fetch(redisUrl.replace('redis://', 'http://') + '/ping', {
-      signal: AbortSignal.timeout(3000),
-    }).catch(() => null);
-
-    if (response && response.ok) {
-      return {
-        name: 'Redis',
-        status: 'healthy',
-        message: `Connected (${Date.now() - start}ms)`,
-        latencyMs: Date.now() - start,
-      };
-    }
-
-    return { name: 'Redis', status: 'degraded', message: 'Not responding (optional service)' };
-  } catch {
-    return { name: 'Redis', status: 'degraded', message: 'Not configured' };
+  if (res.ok) {
+    return {
+      name: 'Redis',
+      status: 'healthy',
+      message: `Connected (${res.latency ?? 0}ms)`,
+      latencyMs: res.latency,
+    };
   }
+
+  return {
+    name: 'Redis',
+    status: res.error === 'REDIS_URL not configured' ? 'degraded' : 'down',
+    message: res.error || 'Not responding',
+  };
 }
 
-async function checkMinIO(fastify: FastifyInstance): Promise<HealthCheck> {
+async function checkS3Storage(fastify: FastifyInstance): Promise<HealthCheck> {
   try {
-    const endpoint = process.env.MINIO_ENDPOINT || 'localhost';
-    const port = process.env.MINIO_PORT || '9000';
-    const start = Date.now();
-
-    const response = await fetch(`http://${endpoint}:${port}/minio/health/live`, {
-      signal: AbortSignal.timeout(3000),
-    }).catch(() => null);
-
-    if (response && response.ok) {
+    const { checkStorageHealth, getBucket, isConfigured } = await import('../../services/storage');
+    if (!isConfigured()) {
       return {
-        name: 'MinIO',
-        status: 'healthy',
-        message: `Connected (${Date.now() - start}ms)`,
-        latencyMs: Date.now() - start,
+        name: 'Object Storage (S3 / R2)',
+        status: 'degraded',
+        message: 'Not configured in .env',
+        details: { configured: false },
       };
     }
 
-    return { name: 'MinIO', status: 'degraded', message: 'Not responding (optional service)' };
-  } catch {
-    return { name: 'MinIO', status: 'degraded', message: 'Not configured' };
+    const res = await checkStorageHealth();
+    if (res.status === 'ok') {
+      return {
+        name: 'Object Storage (S3 / R2)',
+        status: 'healthy',
+        message: `Connected (${res.latency || 'ok'}) • Bucket: ${getBucket()}`,
+        details: { bucket: getBucket() },
+      };
+    }
+
+    return {
+      name: 'Object Storage (S3 / R2)',
+      status: 'degraded',
+      message: res.error || 'Connection degraded',
+    };
+  } catch (err: any) {
+    return { name: 'Object Storage (S3 / R2)', status: 'degraded', message: err.message || 'Not configured' };
   }
 }
 
@@ -203,20 +203,20 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
     const start = Date.now();
 
-    const [db, redis, minio, mailgun, sync] = await Promise.all([
+    const [db, redis, storage, mailgun, sync] = await Promise.all([
       checkDatabase(fastify),
       checkRedis(fastify),
-      checkMinIO(fastify),
+      checkS3Storage(fastify),
       checkMailgun(),
       checkSyncQueue(fastify),
     ]);
 
-    const checks = [db, redis, minio, mailgun, sync];
-    const overall = checks.every(c => c.status === 'healthy')
-      ? 'healthy'
-      : checks.some(c => c.status === 'down')
-        ? 'degraded'
-        : 'healthy';
+    const checks = [db, redis, storage, mailgun, sync];
+    const overall = checks.some(c => c.status === 'down')
+      ? 'down'
+      : checks.every(c => c.status === 'healthy')
+        ? 'healthy'
+        : 'degraded';
 
     return {
       status: overall,
@@ -247,11 +247,22 @@ export async function adminRoutes(fastify: FastifyInstance) {
     try {
       const value = {
         shopName: body.shopName || '',
-        taxRate: body.taxRate ?? 0,
+        shopLogo: body.shopLogo || '',
         currencySymbol: body.currencySymbol || '$',
         shopAddress: body.shopAddress || '',
         shopPhone: body.shopPhone || '',
+        receiptHeader: body.receiptHeader || '',
         receiptFooter: body.receiptFooter || '',
+        taxRate: Number(body.taxRate) || 0,
+        taxEnabled: body.taxEnabled !== false,
+        taxLabel: body.taxLabel ? String(body.taxLabel).trim() : 'Tax',
+        tinNumber: body.tinNumber ? String(body.tinNumber).trim() : '',
+        serviceChargeEnabled: body.serviceChargeEnabled === true,
+        serviceChargeRate: Number(body.serviceChargeRate) || 0,
+        defaultCreditLimit: body.defaultCreditLimit ?? 0,
+        globalCreditLimit: body.globalCreditLimit ?? 0,
+        paymentMethods: body.paymentMethods || {},
+        denominations: Array.isArray(body.denominations) ? body.denominations : [],
       };
 
       const setting = await fastify.prisma.setting.upsert({
@@ -278,7 +289,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
   // ── POST /admin/test-email — Send a test email via Mailgun ──
   fastify.post('/test-email', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.authenticate, fastify.requirePermission('manage_settings')],
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = request.body as { to?: string };
     const to = body.to || request.user?.email;

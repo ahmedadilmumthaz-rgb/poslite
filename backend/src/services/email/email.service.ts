@@ -84,7 +84,7 @@ export class EmailService {
       ...message,
       from: {
         name: process.env.MAILGUN_FROM_NAME || 'BoliFlow',
-        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com',
+        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com',
       },
     });
   }
@@ -92,7 +92,7 @@ export class EmailService {
   // ── Convenience Methods ──
 
   async sendPasswordReset(to: string, resetToken: string, userName: string) {
-    const resetUrl = `${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/reset-password?token=${resetToken}`;
+    const resetUrl = `${process.env.FRONTEND_URL || 'https://app.boliflow.com'}/reset-password?token=${resetToken}`;
 
     const html = `
       <!DOCTYPE html>
@@ -126,7 +126,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: 'Reset Your BoliFlow Password',
       html,
@@ -160,7 +160,7 @@ export class EmailService {
                 <li>Check reports daily</li>
               </ul>
             </div>
-            <a href="${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+            <a href="${process.env.FRONTEND_URL || 'https://app.boliflow.com'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
               Open Your POS →
             </a>
           </div>
@@ -173,7 +173,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `Welcome to BoliFlow — ${tenantName} is Live!`,
       html,
@@ -201,7 +201,7 @@ export class EmailService {
                 Upgrade now to keep your data, products, and settings safe.
               </p>
             </div>
-            <a href="${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/settings" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+            <a href="${process.env.FRONTEND_URL || 'https://app.boliflow.com'}/settings" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
               Upgrade to Pro →
             </a>
           </div>
@@ -214,7 +214,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `Your BoliFlow Trial Expires in ${daysLeft} Day${daysLeft === 1 ? '' : 's'}`,
       html,
@@ -384,7 +384,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: 'BoliFlow Security', email: process.env.MAILGUN_FROM_EMAIL || 'security@l.boliflow.com' },
+      from: { name: 'BoliFlow Security', email: process.env.MAILGUN_FROM_EMAIL || 'security@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `Security Alert: ${action}`,
       html,
@@ -392,7 +392,7 @@ export class EmailService {
   }
 
   async sendTeamInvite(to: string, inviteeName: string, tenantName: string, inviteToken: string, role: string) {
-    const inviteUrl = `${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/accept-invite?token=${inviteToken}`;
+    const inviteUrl = `${process.env.FRONTEND_URL || 'https://app.boliflow.com'}/accept-invite?token=${inviteToken}`;
 
     const html = `
       <!DOCTYPE html>
@@ -426,7 +426,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `You're invited to join ${tenantName} on BoliFlow`,
       html,
@@ -460,7 +460,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: 'Your BoliFlow access request has been received',
       html,
@@ -468,7 +468,7 @@ export class EmailService {
   }
 
   async sendAccessApproved(to: string, name: string, businessName: string, inviteToken: string) {
-    const inviteUrl = `${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}/accept-invite?token=${inviteToken}`;
+    const inviteUrl = `${process.env.FRONTEND_URL || 'https://app.boliflow.com'}/accept-invite?token=${inviteToken}`;
 
     const html = `
       <!DOCTYPE html>
@@ -498,11 +498,58 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `${businessName} is ready — create your BoliFlow account`,
       html,
       text: `Hi ${name}, your access request for ${businessName} was approved. Create your account here: ${inviteUrl} (expires in 7 days)`,
+    });
+  }
+
+  async sendUpgradeActivated(to: string, name: string, businessName: string) {
+    const price = (process.env.UPGRADE_PRO_PRICE_MONTHLY ? Number(process.env.UPGRADE_PRO_PRICE_MONTHLY) : 99).toFixed(2);
+    const currency = process.env.UPGRADE_CURRENCY || 'USD';
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:'Inter',Arial,sans-serif;">
+        <div style="max-width:480px;margin:40px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+          <div style="background:linear-gradient(135deg,#10b981,#059669);padding:32px;text-align:center;">
+            <div style="font-size:36px;margin:0 0 8px;">🎉</div>
+            <h1 style="color:#fff;font-size:20px;font-weight:800;margin:0;">Welcome to BoliFlow PRO</h1>
+          </div>
+          <div style="padding:32px;">
+            <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 16px;">
+              Hi ${name},<br><br>
+              Your upgrade for <strong>${businessName}</strong> has been approved and <strong>PRO is now active</strong> (${currency} ${price}/month).
+            </p>
+            <div style="background:#f8fafc;border-radius:12px;padding:20px;margin:0 0 24px;">
+              <p style="color:#334155;font-size:13px;font-weight:600;margin:0 0 8px;">Now included on every outlet:</p>
+              <ul style="color:#64748b;font-size:13px;line-height:1.8;margin:0;padding-left:20px;">
+                <li>Unlimited outlets with per-outlet branding</li>
+                <li>Loyalty &amp; reviews</li>
+                <li>Priority support</li>
+              </ul>
+            </div>
+            <a href="${process.env.FRONTEND_URL || 'https://app.boliflow.com'}/settings" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+              Add More Outlets →
+            </a>
+          </div>
+          <div style="padding:16px 32px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="color:#94a3b8;font-size:11px;margin:0;">Powered by BoliFlow SaaS POS</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
+      to: [{ email: to }],
+      subject: `${businessName} is now on BoliFlow PRO 🎉`,
+      html,
+      text: `Hi ${name}, your upgrade for ${businessName} has been approved. PRO is now active at ${currency} ${price}/month.`,
     });
   }
 
@@ -522,7 +569,7 @@ export class EmailService {
               Hi ${name},<br><br>
               <strong>${businessName}</strong> has been inactive for ${days} days. If there is no activity within the next ${days === 15 ? 5 : 5} days, your account will be automatically suspended.
             </p>
-            <a href="${process.env.FRONTEND_URL || 'https://app.l.boliflow.com'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
+            <a href="${process.env.FRONTEND_URL || 'https://app.boliflow.com'}" style="display:block;text-align:center;background:#f97316;color:#fff;font-size:14px;font-weight:700;padding:14px 24px;border-radius:12px;text-decoration:none;">
               Sign In to Keep Your Account Active
             </a>
           </div>
@@ -535,7 +582,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `${businessName} will be suspended soon`,
       html,
@@ -568,7 +615,7 @@ export class EmailService {
     `;
 
     return this.sendSystemEmail({
-      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com' },
+      from: { name: process.env.MAILGUN_FROM_NAME || 'BoliFlow', email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com' },
       to: [{ email: to }],
       subject: `${businessName} has been suspended`,
       html,
@@ -758,12 +805,140 @@ export class EmailService {
     return this.sendSystemEmail({
       from: {
         name: process.env.MAILGUN_FROM_NAME || 'BoliFlow POS',
-        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@l.boliflow.com',
+        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com',
       },
       to: [{ email: to }],
       subject: `📊 Daily Z-Report: ${report.shopName} — ${symbol}${Number(report.totalRevenue).toFixed(2)} (${reportDate})`,
       html,
       text: `Daily Z-Report for ${report.shopName}\nDate: ${reportDate}\nTotal Revenue: ${symbol}${Number(report.totalRevenue).toFixed(2)}\nTotal Orders: ${report.orderCount}\nVariance: ${varianceText}\nReport ID: ${report.reportId}`,
+    });
+  }
+
+  async sendDigitalReceipt(to: string, customerName: string, orderData: any) {
+    const symbol = orderData.currencySymbol || '$';
+    const shopName = orderData.shopName || 'BoliFlow Cafe';
+    const orderNo = orderData.orderNo || orderData.id || 'N/A';
+    const orderDate = new Date(orderData.timestamp || Date.now()).toLocaleDateString('en-US', {
+      weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    const itemsHtml = (orderData.items || []).map((it: any) => `
+      <tr>
+        <td style="padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:13px;color:#1e293b;">
+          <strong>${it.quantity || it.qty || 1}x</strong> ${it.name || it.product?.name || 'Item'}
+          ${it.variantName ? `<span style="display:inline-block;margin-left:4px;padding:2px 6px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:700;">${it.variantName}</span>` : ''}
+          ${Array.isArray(it.modifiers) && it.modifiers.length > 0 ? `<div style="font-size:11px;color:#d97706;margin-top:2px;">${it.modifiers.map((m: any) => `+ ${m.name}`).join(', ')}</div>` : ''}
+          ${it.notes ? `<div style="font-size:11px;color:#ea580c;font-style:italic;">"${it.notes}"</div>` : ''}
+        </td>
+        <td style="padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:13px;color:#1e293b;text-align:right;font-weight:700;">
+          ${symbol}${Number(it.total || (it.price * (it.quantity || it.qty || 1))).toFixed(2)}
+        </td>
+      </tr>
+    `).join('');
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Receipt for Order #${orderNo}</title>
+      </head>
+      <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+        <div style="max-width:480px;margin:30px auto;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 10px 25px rgba(0,0,0,0.05);border:1px solid #e2e8f0;">
+          <!-- HEADER -->
+          <div style="background:linear-gradient(135deg,#f97316,#ea580c);padding:28px 24px;text-align:center;color:#ffffff;">
+            <div style="font-size:28px;margin-bottom:6px;">🧾</div>
+            <h1 style="margin:0;font-size:22px;font-weight:900;letter-spacing:-0.5px;">${shopName}</h1>
+            <p style="margin:4px 0 0 0;font-size:13px;color:rgba(255,255,255,0.85);">Order #${orderNo} • ${orderData.orderType || 'TAKEOUT'}${orderData.tableName ? ` (${orderData.tableName})` : ''}</p>
+          </div>
+
+          <!-- BODY -->
+          <div style="padding:24px;">
+            <div style="margin-bottom:18px;font-size:12px;color:#64748b;display:flex;justify-content:space-between;">
+              <span><strong>Date:</strong> ${orderDate}</span>
+              <span><strong>Customer:</strong> ${customerName || 'Valued Customer'}</span>
+            </div>
+
+            <!-- ITEMS TABLE -->
+            <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
+              <thead>
+                <tr>
+                  <th style="padding:8px 0;border-bottom:2px solid #e2e8f0;text-align:left;font-size:11px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Item</th>
+                  <th style="padding:8px 0;border-bottom:2px solid #e2e8f0;text-align:right;font-size:11px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsHtml}
+              </tbody>
+            </table>
+
+            <!-- TOTALS -->
+            <div style="background:#f8fafc;border-radius:16px;padding:16px;margin-bottom:18px;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;color:#64748b;">
+                <span>Subtotal</span>
+                <span>${symbol}${Number(orderData.subtotal || 0).toFixed(2)}</span>
+              </div>
+              ${Number(orderData.discount || 0) > 0 ? `
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;color:#ef4444;">
+                  <span>Discount</span>
+                  <span>-${symbol}${Number(orderData.discount).toFixed(2)}</span>
+                </div>
+              ` : ''}
+              ${Number(orderData.tax || 0) > 0 ? `
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;color:#64748b;">
+                  <span>Tax</span>
+                  <span>${symbol}${Number(orderData.tax).toFixed(2)}</span>
+                </div>
+              ` : ''}
+              ${Number(orderData.serviceCharge || 0) > 0 ? `
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;color:#64748b;">
+                  <span>Service Charge</span>
+                  <span>${symbol}${Number(orderData.serviceCharge).toFixed(2)}</span>
+                </div>
+              ` : ''}
+              ${Number(orderData.tip || 0) > 0 ? `
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;color:#059669;font-weight:700;">
+                  <span>Tip / Gratuity</span>
+                  <span>+${symbol}${Number(orderData.tip).toFixed(2)}</span>
+                </div>
+              ` : ''}
+              <div style="display:flex;justify-content:space-between;padding-top:10px;margin-top:6px;border-top:1px dashed #cbd5e1;font-size:18px;font-weight:900;color:#0f172a;">
+                <span>Total Paid</span>
+                <span style="color:#ea580c;">${symbol}${Number(orderData.total || 0).toFixed(2)}</span>
+              </div>
+            </div>
+
+            <!-- PAYMENT & LOYALTY -->
+            <div style="border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;font-size:12px;color:#475569;margin-bottom:14px;">
+              <div><strong>Payment Method:</strong> ${orderData.paymentMethod || 'CASH'}</div>
+              ${orderData.loyaltyPointsEarned ? `<div style="margin-top:4px;color:#d97706;font-weight:700;">⭐ Loyalty Points Earned: +${orderData.loyaltyPointsEarned} pts</div>` : ''}
+              ${orderData.loyaltyPointsBalance != null ? `<div style="margin-top:2px;color:#64748b;">Total Loyalty Balance: ${orderData.loyaltyPointsBalance} pts</div>` : ''}
+            </div>
+
+            <div style="text-align:center;font-size:12px;color:#94a3b8;font-style:italic;margin-top:20px;">
+              Thank you for your patronage! We look forward to serving you again.
+            </div>
+          </div>
+
+          <!-- FOOTER -->
+          <div style="padding:14px 24px;background:#f8fafc;text-align:center;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;">
+            Powered by <strong>BoliFlow POS</strong> • Digital e-Receipt
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return this.sendSystemEmail({
+      from: {
+        name: process.env.MAILGUN_FROM_NAME || shopName,
+        email: process.env.MAILGUN_FROM_EMAIL || 'noreply@opt.boliflow.com',
+      },
+      to: [{ email: to, name: customerName }],
+      subject: `🧾 Your receipt from ${shopName} (Order #${orderNo})`,
+      html,
+      text: `Receipt from ${shopName}\nOrder #${orderNo}\nDate: ${orderDate}\nTotal: ${symbol}${Number(orderData.total || 0).toFixed(2)}\nThank you!`,
     });
   }
 }

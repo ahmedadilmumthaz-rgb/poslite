@@ -23,6 +23,9 @@ export async function outletRoutes(fastify: FastifyInstance) {
     code: z.string().min(1),
     address: z.string().optional(),
     phone: z.string().optional(),
+    bankAccountName: z.string().optional(),
+    bankAccountNumber: z.string().optional(),
+    active: z.boolean().optional(),
   });
 
   fastify.post('/', {
@@ -37,6 +40,8 @@ export async function outletRoutes(fastify: FastifyInstance) {
         code: body.code,
         address: body.address || null,
         phone: body.phone || null,
+        bankAccountName: body.bankAccountName || null,
+        bankAccountNumber: body.bankAccountNumber || null,
       },
     });
 

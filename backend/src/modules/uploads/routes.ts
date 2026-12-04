@@ -1,11 +1,11 @@
 // BoliFlow API — Uploads Module
-// Handles file uploads (product images) via MinIO
+// Handles file uploads (product images, logos) via AWS S3 / R2 protocol
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { randomUUID } from 'crypto';
-import { uploadFile, getFileStream, isConfigured } from '../../services/minio';
+import { uploadFile, getFileStream, isConfigured, presignPut, getBucket } from '../../services/storage';
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'application/pdf'];
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -15,13 +15,16 @@ const CONTENT_TYPES: Record<string, string> = {
   webp: 'image/webp',
   gif: 'image/gif',
   svg: 'image/svg+xml',
+  pdf: 'application/pdf',
 };
 
 export async function uploadRoutes(fastify: FastifyInstance) {
-  // ── POST /api/uploads — Upload a file ──
-  fastify.post('/', async (request: FastifyRequest, reply: FastifyReply) => {
+  // ── POST /api/uploads — Upload a file directly via multipart ──
+  fastify.post('/', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
     if (!isConfigured()) {
-      return reply.status(503).send({ error: 'File storage not configured (MinIO)' });
+      return reply.status(503).send({ error: 'File storage not configured' });
     }
 
     try {
@@ -35,27 +38,51 @@ export async function uploadRoutes(fastify: FastifyInstance) {
         return reply.status(400).send({ error: `Invalid file type: ${contentType}. Allowed: ${ALLOWED_TYPES.join(', ')}` });
       }
 
-      const chunks: Buffer[] = [];
-      let totalSize = 0;
-
-      for await (const chunk of data.file) {
-        totalSize += chunk.length;
-        if (totalSize > MAX_SIZE) {
-          return reply.status(413).send({ error: 'File too large (max 5MB)' });
-        }
-        chunks.push(chunk);
+      const buffer = await data.toBuffer();
+      if (buffer.length > MAX_SIZE) {
+        return reply.status(413).send({ error: 'File too large (max 5MB)' });
       }
 
-      const buffer = Buffer.concat(chunks);
-      const ext = data.filename.split('.').pop() || 'jpg';
-      const key = `products/${randomUUID()}.${ext}`;
+      const rawExt = data.filename.split('.').pop() || 'webp';
+      const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const rawBaseName = data.filename.replace(/\.[^/.]+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const cleanName = rawBaseName.slice(0, 30) || 'item';
+      const key = `${cleanName}-${randomUUID().slice(0, 8)}.${ext}`;
 
       const url = await uploadFile(buffer, key, contentType);
 
-      return reply.send({ url, key, contentType, size: buffer.length });
+      return reply.send({
+        url,
+        key,
+        bucket: getBucket(),
+        contentType,
+        size: buffer.length
+      });
     } catch (err: any) {
-      fastify.log.error('[Upload] Failed:', err.message);
-      return reply.status(500).send({ error: 'Upload failed' });
+      fastify.log.error('[Upload] Failed:', err);
+      return reply.status(500).send({ error: err.message || 'Upload failed' });
+    }
+  });
+
+  // ── POST /api/uploads/presign-put — Generate presigned PUT URL for direct browser uploads ──
+  fastify.post('/presign-put', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isConfigured()) {
+      return reply.status(503).send({ error: 'File storage not configured' });
+    }
+
+    try {
+      const body = (request.body || {}) as { key?: string; contentType?: string; folder?: string };
+      const folder = body.folder || 'assets';
+      const key = body.key || `${folder}/${randomUUID()}`;
+      const contentType = body.contentType || 'application/octet-stream';
+
+      const url = await presignPut(key, contentType);
+      return reply.send({ url, key, bucket: getBucket() });
+    } catch (err: any) {
+      fastify.log.error('[Upload] Presign PUT failed:', err.message);
+      return reply.status(500).send({ error: 'Failed to generate upload URL' });
     }
   });
 
