@@ -1,19 +1,20 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-# BoliFlow POS — Deployment Script
+# BoliFlow POS — Operational script (bare-metal systemd deployment)
 # ─────────────────────────────────────────────────────────────────────────────
 # Usage:
-#   ./deploy.sh                    # Deploy production
-#   ./deploy.sh staging            # Deploy staging
-#   ./deploy.sh --status           # Check service health
-#   ./deploy.sh --logs api         # Tail API logs
-#   ./deploy.sh --restart api      # Restart a service
+#   ./deploy.sh                    # Update production (git pull → build → restart)
+#   ./deploy.sh setup              # First-time server setup (calls deploy/baremetal/setup-server.sh)
+#   ./deploy.sh --status           # Service health
+#   ./deploy.sh --logs [svc]       # Tail logs (api, nginx)
+#   ./deploy.sh --restart [svc]    # Restart a service (api)
+#   ./deploy.sh --backup [cmd]     # Manual backup (see scripts/backup.sh)
+#
+# Production runs on a bare-metal Ubuntu 24.04 VPS with systemd + nginx.
+# Container (docker-compose) is for local development only.
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
-
-ENV="${1:-production}"
-COMPOSE_FILE="docker-compose.yml"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -24,116 +25,57 @@ log()  { echo -e "${GREEN}[Deploy]${NC} $1"; }
 warn() { echo -e "${YELLOW}[Deploy]${NC} $1"; }
 err()  { echo -e "${RED}[Deploy]${NC} $1" >&2; }
 
-# ── Pre-flight checks ───────────────────────────────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-preflight() {
-    if [ ! -f ".env" ]; then
-        err ".env file not found!"
-        echo "  Copy .env.example to .env and fill in production values."
-        echo "  cp .env.example .env"
+update() {
+    if [ ! -x "${SCRIPT_DIR}/../deploy/baremetal/update.sh" ]; then
+        err "deploy/baremetal/update.sh not found — run this from the repo on the VPS."
         exit 1
     fi
-
-    if grep -q "CHANGE_ME" .env; then
-        err "Default values detected in .env — update before deploying!"
-        grep "CHANGE_ME" .env | head -5
-        exit 1
-    fi
-
-    if ! command -v docker &>/dev/null; then
-        err "Docker not found. Install Docker first."
-        exit 1
-    fi
-
-    if ! docker compose version &>/dev/null; then
-        err "Docker Compose not found. Install docker-compose-plugin."
-        exit 1
-    fi
-
-    log "Pre-flight checks passed"
+    log "Updating production (bare metal)..."
+    sudo bash "${SCRIPT_DIR}/../deploy/baremetal/update.sh"
 }
 
-# ── Deploy ───────────────────────────────────────────────────────────────────
-
-deploy() {
-    local ENV_FILE=".env"
-
-    if [ "${ENV}" = "staging" ]; then
-        ENV_FILE=".env.staging"
-        log "Deploying STAGING..."
-    elif [ "${ENV}" = "production" ]; then
-        log "Deploying PRODUCTION..."
-    else
-        log "Deploying ${ENV}..."
-    fi
-
-    # Pull latest images
-    docker compose pull 2>/dev/null || true
-
-    # Build and start
-    docker compose --env-file "${ENV_FILE}" up -d --build --remove-orphans
-
-    # Run migrations
-    log "Running database migrations..."
-    docker compose exec -T api npx prisma db push --skip-generate 2>/dev/null || true
-
-    # Seed if first deploy
-    if [ "${FIRST_DEPLOY:-}" = "true" ]; then
-        log "First deploy — seeding database..."
-        docker compose exec -T api npx tsx prisma/seed.ts 2>/dev/null || true
-    fi
-
-    # Health check
-    log "Waiting for API health check..."
-    local RETRIES=30
-    while [ $RETRIES -gt 0 ]; do
-        if curl -sf http://localhost:${API_PORT:-3000}/api/health >/dev/null 2>&1; then
-            log "✅ API is healthy"
-            break
-        fi
-        RETRIES=$((RETRIES - 1))
-        sleep 2
-    done
-
-    if [ $RETRIES -eq 0 ]; then
-        err "API health check failed after 60s"
-        docker compose logs api --tail=30
-        exit 1
-    fi
-
-    log "🎉 Deployment complete!"
-    echo ""
-    echo "  Frontend:  https://app.l.boliflow.com"
-    echo "  API:       https://api.l.boliflow.com"
-    echo "  Monitor:   https://status.l.boliflow.com"
-    echo "  MinIO:     https://files.l.boliflow.com"
-    echo ""
+setup() {
+    log "Running first-time server setup..."
+    sudo bash "${SCRIPT_DIR}/../deploy/baremetal/setup-server.sh" "${1:-}"
 }
-
-# ── Status ───────────────────────────────────────────────────────────────────
 
 status() {
-    docker compose ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}"
+    log "Services:"
+    systemctl --no-pager --lines=0 status boliflow-api.service postgresql redis-server nginx \
+        | grep -E "●|Loaded|Active" || true
+    echo ""
+    log "Backup timer:"
+    systemctl --no-pager list-timers boliflow-backup.timer 2>/dev/null | grep boliflow || \
+        warn "boliflow-backup.timer not active"
 }
-
-# ── Logs ─────────────────────────────────────────────────────────────────────
 
 logs() {
     local SERVICE="${1:-api}"
-    docker compose logs -f "${SERVICE}"
+    case "${SERVICE}" in
+        api|boliflow-api) journalctl -u boliflow-api.service -f ;;
+        nginx)            journalctl -u nginx -f ;;
+        postgres)         journalctl -u postgresql -f ;;
+        redis)            journalctl -u redis-server -f ;;
+        *)                err "Unknown service: ${SERVICE} (api|nginx|postgres|redis)"; exit 1 ;;
+    esac
 }
 
-# ── Restart ──────────────────────────────────────────────────────────────────
-
 restart() {
-    local SERVICE="${1:?Usage: $0 --restart <service>}"
-    docker compose restart "${SERVICE}"
+    local SERVICE="${1:-api}"
+    case "${SERVICE}" in
+        api|boliflow-api) systemctl restart boliflow-api.service ;;
+        nginx)            systemctl reload nginx ;;
+        *)                err "Unknown service: ${SERVICE} (api|nginx)"; exit 1 ;;
+    esac
     log "Restarted ${SERVICE}"
 }
 
-# ── Main ─────────────────────────────────────────────────────────────────────
-
 case "${1:-}" in
+    setup)
+        setup "${2:-}"
+        ;;
     --status|-s)
         status
         ;;
@@ -141,23 +83,26 @@ case "${1:-}" in
         logs "${2:-api}"
         ;;
     --restart|-r)
-        restart "${2}"
+        restart "${2:-api}"
+        ;;
+    --backup|-b)
+        shift
+        sudo env BACKUP_DIR="${BACKUP_DIR:-/var/backups/boliflow}" \
+            bash "${SCRIPT_DIR}/backup.sh" "${@}"
         ;;
     --help|-h)
-        echo "Usage: $0 [environment|command]"
-        echo ""
-        echo "Environments:"
-        echo "  production  Deploy production (default)"
-        echo "  staging     Deploy staging"
+        echo "Usage: $0 [command]"
         echo ""
         echo "Commands:"
-        echo "  --status    Show service health"
-        echo "  --logs      Tail service logs (default: api)"
-        echo "  --restart   Restart a service"
+        echo "  setup [git-repo]  First-time bare-metal server setup"
+        echo "  (none)            Update production (git pull → build → restart)"
+        echo "  --status          Show service health"
+        echo "  --logs            Tail service logs (api|nginx|postgres|redis)"
+        echo "  --restart         Restart a service (api|nginx)"
+        echo "  --backup          Run a manual backup (see scripts/backup.sh)"
         echo ""
         ;;
     *)
-        preflight
-        deploy
+        update
         ;;
 esac

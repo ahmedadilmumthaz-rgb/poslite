@@ -1,0 +1,32 @@
+[Unit]
+Description=BoliFlow POS API (Fastify)
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=boliflow
+Group=boliflow
+WorkingDirectory=/opt/boliflow/backend
+EnvironmentFile=/etc/boliflow/boliflow.env
+ExecStart=/usr/bin/node /opt/boliflow/backend/dist/app.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening (mirrors deploy/baremetal pattern from the object-storage skill)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/opt/boliflow
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

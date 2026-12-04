@@ -36,7 +36,3 @@ services:
   backup:
     profiles:
       - production
-
-  uptime-kuma:
-    profiles:
-      - production

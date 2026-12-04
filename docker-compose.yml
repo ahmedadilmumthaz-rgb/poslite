@@ -49,26 +49,8 @@ services:
       - boliflow
 
   # ── MinIO (S3 Object Storage) ──────────────────────────────
-  minio:
-    image: minio/minio:latest
-    container_name: boliflow-minio
-    restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_secret_2026}
-    volumes:
-      - minio_data:/data
-    ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - boliflow
+  # NOTE: Removed. Object storage now uses the hosted mvcdn.cc S3-compatible
+  # store (see api environment S3_* vars). No local object storage service.
 
   # ── BoliFlow Node.js/Fastify Backend API ────────────────────
   api:
@@ -79,34 +61,36 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      PORT: ${PORT:-8080}
+      PORT: 3000
       HOST: 0.0.0.0
       DATABASE_URL: postgresql://${POSTGRES_USER:-boliflow}:${POSTGRES_PASSWORD:-boliflow_secure_pwd_2026}@postgres:5432/${POSTGRES_DB:-boliflow}?schema=public
       REDIS_URL: redis://redis:6379
-      MINIO_ENDPOINT: minio
-      MINIO_PORT: 9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin_secret_2026}
-      MINIO_BUCKET: ${MINIO_BUCKET:-boliflow}
+      # Object storage: hosted mvcdn.cc S3-compatible store (public bucket)
+      S3_ENDPOINT: ${S3_ENDPOINT:-https://cdn.mvcdn.cc/s3}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-poslite}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-https://cdn.mvcdn.cc/s3/poslite}
       JWT_SECRET: ${JWT_SECRET:-boliflow_super_secret_jwt_key_32bytes_min}
       REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:-boliflow_super_secret_refresh_token_32bytes}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
       MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
       MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
       MAILGUN_FROM_NAME: ${MAILGUN_FROM_NAME:-BoliFlow}
-      MAILGUN_FROM_EMAIL: ${MAILGUN_FROM_EMAIL:-noreply@l.boliflow.com}
+      MAILGUN_FROM_EMAIL: ${MAILGUN_FROM_EMAIL:-noreply@opt.boliflow.com}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
       SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-Platform Super Admin}
-    ports:
-      - "${PORT:-8080}:${PORT:-8080}"
+    # No host port: the API is only reachable through Caddy / the frontend
+    # nginx inside the compose network. The dev override publishes 3000.
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:${PORT:-8080}/api/health"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -177,8 +161,6 @@ volumes:
   postgres_data:
     driver: local
   redis_data:
-    driver: local
-  minio_data:
     driver: local
   backup_data:
     driver: local

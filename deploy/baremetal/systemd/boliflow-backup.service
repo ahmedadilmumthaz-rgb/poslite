@@ -1,0 +1,14 @@
+[Unit]
+Description=BoliFlow PostgreSQL backup (pg_dump + optional rclone to mvcdn)
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=boliflow
+Group=boliflow
+WorkingDirectory=/opt/boliflow
+EnvironmentFile=/etc/boliflow/boliflow.env
+ExecStart=/opt/boliflow/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle

@@ -15,10 +15,21 @@ set -euo pipefail
 # ── Configuration ────────────────────────────────────────────────────────────
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/boliflow}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
+
+# Derive Postgres connection from DATABASE_URL when present (bare-metal systemd
+# loads /etc/boliflow/boliflow.env, which sets DATABASE_URL). Otherwise fall
+# back to the defaults below.
+if [ -n "${DATABASE_URL:-}" ]; then
+    PG_USER="${PG_USER:-$(printf '%s' "$DATABASE_URL" | sed -E 's|postgresql://([^:/]+):.*|\1|')}"
+    PG_PASSWORD="${PG_PASSWORD:-$(printf '%s' "$DATABASE_URL" | sed -E 's|postgresql://[^:]+:([^@]+)@.*|\1|')}"
+    PG_HOST="${PG_HOST:-$(printf '%s' "$DATABASE_URL" | sed -E 's|postgresql://[^@]+@([^:/]+).*|\1|')}"
+    PG_PORT="${PG_PORT:-$(printf '%s' "$DATABASE_URL" | sed -E 's|postgresql://[^@]+@[^:]+:([0-9]+)/.*|\1|')}"
+    PG_DB="${PG_DB:-$(printf '%s' "$DATABASE_URL" | sed -E 's|postgresql://[^@]+@[^:]+:[0-9]+/([^?]+).*|\1|')}"
+fi
 PG_HOST="${PG_HOST:-localhost}"
 PG_PORT="${PG_PORT:-5432}"
 PG_DB="${PG_DB:-boliflow}"
-PG_USER="${PG_USER:-postgres}"
+PG_USER="${PG_USER:-boliflow}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-}" # e.g., "b2:boliflow-backups"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 BACKUP_FILE="${BACKUP_DIR}/boliflow_${PG_DB}_${TIMESTAMP}.sql.gz"

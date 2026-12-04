@@ -2,9 +2,14 @@
 
 Complete step-by-step guide to deploy BoliFlow POS to production.
 
+> ⚠️ **Preferred production path (2026):** bare-metal Ubuntu 24.04 + systemd + nginx.
+> See [`deploy/baremetal/`](deploy/baremetal/) — run `scripts/deploy.sh setup` on the VPS.
+> Domains are 3rd-level only: `app.boliflow.com` / `api.boliflow.com` (no `*.l.boliflow.com`).
+> TLS terminates at nginx with a **Cloudflare origin certificate**.
+
 **Choose your deployment method:**
-- **[Method A: Docker Compose](#method-a-docker-compose)** — Containerized, recommended for most users
-- **[Method B: Bare Metal](#method-b-bare-metal)** — Direct install on VPS, more control
+- **[Method A: Docker Compose](#method-a-docker-compose)** — Local development / eval
+- **[Method B: Bare Metal](#method-b-bare-metal)** — Direct install on VPS (recommended for production)
 
 ---
 
@@ -77,26 +82,26 @@ Set these DNS records **before** deploying (HTTPS won't work without them):
 
 ```
 Type    Name                     Value
-A       app.l.boliflow.com       YOUR_VPS_IP
-A       api.l.boliflow.com       YOUR_VPS_IP
-A       files.l.boliflow.com     YOUR_VPS_IP
-A       status.l.boliflow.com    YOUR_VPS_IP
+A       app.boliflow.com       YOUR_VPS_IP
+A       api.boliflow.com       YOUR_VPS_IP
+A       cdn.boliflow.com     YOUR_VPS_IP
+A       status.boliflow.com    YOUR_VPS_IP
 ```
 
 **Or use wildcard** (simpler):
 ```
-A       *.l.boliflow.com         YOUR_VPS_IP
+A       *.boliflow.com         YOUR_VPS_IP
 ```
 
 ### Verify DNS
 
 ```bash
 # On VPS:
-dig app.l.boliflow.com +short
+dig app.boliflow.com +short
 # Should return YOUR_VPS_IP
 
 # Or from local machine:
-nslookup app.l.boliflow.com
+nslookup app.boliflow.com
 ```
 
 > **Note:** DNS propagation can take 5-30 minutes. Wait until all subdomains resolve before proceeding.
@@ -141,8 +146,8 @@ NODE_ENV=production
 PORT=3000
 HOST=0.0.0.0
 API_PORT=3000
-CADDY_DOMAIN=l.boliflow.com
-FRONTEND_URL=https://app.l.boliflow.com
+CADDY_DOMAIN=boliflow.com
+FRONTEND_URL=https://app.boliflow.com
 
 # ── MinIO ──
 MINIO_ROOT_USER=minioadmin
@@ -150,9 +155,9 @@ MINIO_ROOT_PASSWORD=YOUR_GENERATED_MINIO_PASSWORD_HERE
 
 # ── Mailgun ──
 MAILGUN_API_KEY=key-YOUR_MAILGUN_API_KEY
-MAILGUN_DOMAIN=mail.l.boliflow.com
+MAILGUN_DOMAIN=opt.boliflow.com
 MAILGUN_FROM_NAME=BoliFlow
-MAILGUN_FROM_EMAIL=noreply@l.boliflow.com
+MAILGUN_FROM_EMAIL=noreply@opt.boliflow.com
 
 # ── Monitoring ──
 MONITOR_PORT=3001
@@ -213,9 +218,9 @@ boliflow-backup      Up (healthy)
 
 ```bash
 # Test from VPS
-curl -s https://app.l.boliflow.com
-curl -s https://api.l.boliflow.com/api/health
-curl -s https://api.l.boliflow.com/admin/system/quick
+curl -s https://app.boliflow.com
+curl -s https://api.boliflow.com/api/health
+curl -s https://api.boliflow.com/admin/system/quick
 ```
 
 ---
@@ -390,26 +395,26 @@ Set these DNS records **before** deploying (HTTPS won't work without them):
 
 ```
 Type    Name                     Value
-A       app.l.boliflow.com       YOUR_VPS_IP
-A       api.l.boliflow.com       YOUR_VPS_IP
-A       files.l.boliflow.com     YOUR_VPS_IP
-A       status.l.boliflow.com    YOUR_VPS_IP
+A       app.boliflow.com       YOUR_VPS_IP
+A       api.boliflow.com       YOUR_VPS_IP
+A       cdn.boliflow.com     YOUR_VPS_IP
+A       status.boliflow.com    YOUR_VPS_IP
 ```
 
 **Or use wildcard** (simpler):
 ```
-A       *.l.boliflow.com         YOUR_VPS_IP
+A       *.boliflow.com         YOUR_VPS_IP
 ```
 
 ### Verify DNS
 
 ```bash
 # On VPS:
-dig app.l.boliflow.com +short
+dig app.boliflow.com +short
 # Should return YOUR_VPS_IP
 
 # Or from local machine:
-nslookup app.l.boliflow.com
+nslookup app.boliflow.com
 ```
 
 > **Note:** DNS propagation can take 5-30 minutes. Wait until all subdomains resolve before proceeding.
@@ -455,17 +460,17 @@ NODE_ENV=production
 PORT=3000
 HOST=0.0.0.0
 API_PORT=3000
-CADDY_DOMAIN=l.boliflow.com
-FRONTEND_URL=https://app.l.boliflow.com
+CADDY_DOMAIN=boliflow.com
+FRONTEND_URL=https://app.boliflow.com
 
 # ── Redis ──
 REDIS_URL=redis://localhost:6379
 
 # ── Mailgun ──
 MAILGUN_API_KEY=key-YOUR_MAILGUN_API_KEY
-MAILGUN_DOMAIN=mail.l.boliflow.com
+MAILGUN_DOMAIN=opt.boliflow.com
 MAILGUN_FROM_NAME=BoliFlow
-MAILGUN_FROM_EMAIL=noreply@l.boliflow.com
+MAILGUN_FROM_EMAIL=noreply@opt.boliflow.com
 ```
 
 ### B4.3 Verify .env
@@ -617,18 +622,18 @@ cat > /etc/nginx/sites-available/boliflow << 'EOF'
 # Redirect HTTP to HTTPS
 server {
     listen 80;
-    server_name app.l.boliflow.com api.l.boliflow.com;
+    server_name app.boliflow.com api.boliflow.com;
     return 301 https://$host$request_uri;
 }
 
 # Frontend
 server {
     listen 443 ssl http2;
-    server_name app.l.boliflow.com;
+    server_name app.boliflow.com;
 
     # SSL (will be configured by Certbot)
-    ssl_certificate /etc/letsencrypt/live/app.l.boliflow.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/app.l.boliflow.com/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/app.boliflow.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.boliflow.com/privkey.pem;
 
     # Frontend files (Vite build output)
     root /opt/boliflow/dist;
@@ -672,11 +677,11 @@ server {
 # API
 server {
     listen 443 ssl http2;
-    server_name api.l.boliflow.com;
+    server_name api.boliflow.com;
 
     # SSL (will be configured by Certbot)
-    ssl_certificate /etc/letsencrypt/live/api.l.boliflow.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/api.l.boliflow.com/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/api.boliflow.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.boliflow.com/privkey.pem;
 
     # Proxy to Fastify
     location / {
@@ -713,11 +718,11 @@ systemctl restart nginx
 # Stop Nginx temporarily
 systemctl stop nginx
 
-# Get certificate for app.l.boliflow.com
-certbot certonly --standalone -d app.l.boliflow.com
+# Get certificate for app.boliflow.com
+certbot certonly --standalone -d app.boliflow.com
 
-# Get certificate for api.l.boliflow.com
-certbot certonly --standalone -d api.l.boliflow.com
+# Get certificate for api.boliflow.com
+certbot certonly --standalone -d api.boliflow.com
 
 # Start Nginx
 systemctl start nginx
@@ -736,7 +741,7 @@ systemctl list-timers | grep certbot
 ### B9.3 Verify SSL
 
 ```bash
-curl -vI https://app.l.boliflow.com 2>&1 | grep -E "SSL|certificate|expire"
+curl -vI https://app.boliflow.com 2>&1 | grep -E "SSL|certificate|expire"
 ```
 
 ---
@@ -891,12 +896,12 @@ df -h
 
 ## Mailgun DNS Setup
 
-Configure these records in the Mailgun dashboard for `mail.l.boliflow.com`:
+Configure these records in the Mailgun dashboard for `opt.boliflow.com`:
 
 ### Add domain in Mailgun
 
 1. Go to Mailgun Dashboard → Domains → Add Domain
-2. Enter: `mail.l.boliflow.com`
+2. Enter: `opt.boliflow.com`
 3. Select region: US or EU
 
 ### DNS records to add
@@ -909,7 +914,7 @@ TXT     @                           v=spf1 include:mailgun.org ~all
 MX      @                           mxa.mailgun.org (priority 10)
 MX      @                           mxb.mailgun.org (priority 10)
 TXT     k1._domainkey               (DKIM record from Mailgun)
-CNAME   mail.l.boliflow.com         mailgun.org
+CNAME   opt.boliflow.com         mailgun.org
 ```
 
 ### Verify in Mailgun
@@ -920,13 +925,13 @@ Click "Verify DNS Settings" in Mailgun dashboard. Wait for green checkmarks.
 
 ```bash
 # Login and test
-TOKEN=$(curl -s https://api.l.boliflow.com/api/auth/login \
+TOKEN=$(curl -s https://api.boliflow.com/api/auth/login \
   -X POST -H "Content-Type: application/json" \
   -d '{"email":"admin@demo.com","password":"password123"}' \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['accessToken'])")
 
 # Test password reset (triggers email)
-curl -s https://api.l.boliflow.com/api/auth/forgot-password \
+curl -s https://api.boliflow.com/api/auth/forgot-password \
   -X POST -H "Content-Type: application/json" \
   -d '{"email":"admin@demo.com"}'
 ```
@@ -937,22 +942,22 @@ curl -s https://api.l.boliflow.com/api/auth/forgot-password \
 
 ### Uptime Kuma (Docker only)
 
-Access: `https://status.l.boliflow.com`
+Access: `https://status.boliflow.com`
 
 Setup monitors:
-1. `BoliFlow API` — URL: `https://api.l.boliflow.com/api/health`
-2. `BoliFlow Health` — URL: `https://api.l.boliflow.com/admin/system/quick`
-3. `BoliFlow Frontend` — URL: `https://app.l.boliflow.com`
+1. `BoliFlow API` — URL: `https://api.boliflow.com/api/health`
+2. `BoliFlow Health` — URL: `https://api.boliflow.com/admin/system/quick`
+3. `BoliFlow Frontend` — URL: `https://app.boliflow.com`
 
 ### Admin Health Dashboard (Both methods)
 
 ```bash
 # Full health check
-curl -s https://api.l.boliflow.com/admin/system \
+curl -s https://api.boliflow.com/admin/system \
   -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
 
 # Quick health (for uptime monitors)
-curl -s https://api.l.boliflow.com/admin/system/quick
+curl -s https://api.boliflow.com/admin/system/quick
 ```
 
 ---
@@ -1025,7 +1030,7 @@ ufw status
 
 ```bash
 # Check DNS is resolving
-dig app.l.boliflow.com +short
+dig app.boliflow.com +short
 
 # Check Nginx logs
 tail -f /var/log/nginx/error.log
@@ -1065,7 +1070,7 @@ psql -U boliflow -d boliflow -c "SELECT 1"
 cat /opt/boliflow/.env | grep MAILGUN
 
 # Verify Mailgun DNS
-# Go to Mailgun dashboard → Domains → mail.l.boliflow.com
+# Go to Mailgun dashboard → Domains → opt.boliflow.com
 ```
 
 ---
@@ -1074,10 +1079,10 @@ cat /opt/boliflow/.env | grep MAILGUN
 
 | Service | URL | Purpose |
 |---------|-----|---------|
-| Frontend | `https://app.l.boliflow.com` | POS application |
-| API | `https://api.l.boliflow.com` | Backend API |
-| Files | `https://files.l.boliflow.com` | MinIO console (Docker only) |
-| Status | `https://status.l.boliflow.com` | Uptime Kuma (Docker only) |
+| Frontend | `https://app.boliflow.com` | POS application |
+| API | `https://api.boliflow.com` | Backend API |
+| Files | `https://cdn.boliflow.com` | MinIO console (Docker only) |
+| Status | `https://status.boliflow.com` | Uptime Kuma (Docker only) |
 
 ### Default Login
 
@@ -1125,7 +1130,7 @@ docker compose up -d --build
 
 # Wait and verify
 sleep 30
-curl -s https://api.l.boliflow.com/admin/system/quick
+curl -s https://api.boliflow.com/admin/system/quick
 ```
 
 ## Bare Metal (TL;DR)
@@ -1173,7 +1178,7 @@ ln -sf /etc/nginx/sites-available/boliflow /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
 
 # Get SSL
-certbot certonly --standalone -d app.l.boliflow.com -d api.l.boliflow.com
+certbot certonly --standalone -d app.boliflow.com -d api.boliflow.com
 systemctl restart nginx
 
 # Start API (frontend is served by Nginx from /opt/boliflow/)
@@ -1181,7 +1186,7 @@ cd /opt/boliflow/backend
 npx tsx src/app.ts &
 
 # Verify
-curl -s https://api.l.boliflow.com/admin/system/quick
+curl -s https://api.boliflow.com/admin/system/quick
 ```
 
 ---
@@ -1194,7 +1199,7 @@ curl -s https://api.l.boliflow.com/admin/system/quick
 
 After deploying, invite your first team member:
 
-1. Open `https://app.l.boliflow.com`
+1. Open `https://app.boliflow.com`
 2. Log in with `admin@demo.com` / `password123`
 3. Navigate to **Tenants (SaaS)** in the sidebar
 4. Click **"Invite User ✉️"** on the tenant row

@@ -2,9 +2,5 @@ node_modules
 dist
 .env
 .env.*
-!.env.example
 *.log
-.git
-.gitignore
-codegraph
-.codegraph
+coverage
