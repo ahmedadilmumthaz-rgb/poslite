@@ -4,6 +4,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import { getEnv } from '../../config/env';
 
 const onboardingSchema = z.object({
   businessName: z.string().min(2, 'Business name is required'),
@@ -32,6 +33,7 @@ function slugify(text: string): string {
 }
 
 export async function onboardingRoutes(fastify: FastifyInstance) {
+  const env = getEnv();
 
   // ── POST /api/onboarding/create-tenant ──
   fastify.post('/create-tenant', {
@@ -104,6 +106,11 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
             businessType: body.businessType,
             currency: 'MVR',
             taxRate: 0,
+            taxLabel: 'GST',
+            tinNumber: '',
+            taxEnabled: true,
+            serviceChargeEnabled: false,
+            serviceChargeRate: 0,
             receiptFooter: 'Thank you for your purchase!',
             activeOutletId: outlet.id,
             counterStatus: 'OPEN',
@@ -165,11 +172,12 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
       tenantId: result.tenant.id,
       email: result.user.email,
       role: result.user.role,
+      purpose: 'access',
     });
 
     const refreshToken = fastify.jwt.sign(
-      { id: result.user.id, tenantId: result.tenant.id },
-      { expiresIn: '30d' }
+      { id: result.user.id, tenantId: result.tenant.id, purpose: 'refresh' },
+      { expiresIn: '30d', key: env.REFRESH_TOKEN_SECRET }
     );
 
     return reply.status(201).send({

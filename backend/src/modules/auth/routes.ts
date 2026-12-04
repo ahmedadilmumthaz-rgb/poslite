@@ -6,6 +6,8 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { emailService } from '../../services/email';
 import { logger } from '../../utils/logger';
+import { getEnv } from '../../config/env';
+import { getRedisClient } from '../../config/redis';
 
 // Strong password: 8+ chars, 1 uppercase, 1 lowercase, 1 number
 const passwordSchema = z.string()
@@ -26,42 +28,112 @@ const registerSchema = z.object({
   tenantSlug: z.string().optional(),
 });
 
-// ── In-memory rate limiter for login (use Redis in production) ──
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+// ── Login throttling / account lockout ──
+// Backed by Redis when available (survives restarts, shared across instances),
+// with a per-process in-memory fallback when Redis is not configured.
 
-function checkLoginRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const record = loginAttempts.get(ip);
+const MAX_LOGIN_ATTEMPTS_PER_MINUTE = 10;
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60_000; // 15 minutes
 
-  if (!record || now > record.resetAt) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
+const memLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+const memLockouts = new Map<string, number>();
+const memFailedAttempts = new Map<string, number>();
+
+async function checkLoginRateLimit(ip: string): Promise<boolean> {
+  const redis = getRedisClient();
+  if (redis?.status === 'ready') {
+    try {
+      const key = `bf:login:rl:${ip}`;
+      const count = await redis.incr(key);
+      if (count === 1) await redis.expire(key, 60);
+      return count <= MAX_LOGIN_ATTEMPTS_PER_MINUTE;
+    } catch {
+      // fall through to memory
+    }
   }
 
-  if (record.count >= 10) return false;
-
+  const now = Date.now();
+  const record = memLoginAttempts.get(ip);
+  if (!record || now > record.resetAt) {
+    memLoginAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (record.count >= MAX_LOGIN_ATTEMPTS_PER_MINUTE) return false;
   record.count++;
   return true;
 }
 
-// ── In-memory account lockout ──
-const lockouts = new Map<string, number>();
-
-function lockAccount(email: string) {
-  lockouts.set(email, Date.now() + 15 * 60_000); // 15 minutes
+async function lockAccount(email: string): Promise<void> {
+  const redis = getRedisClient();
+  if (redis?.status === 'ready') {
+    try {
+      await redis.set(`bf:lockout:${email}`, '1', 'PX', LOCKOUT_MS);
+      await redis.del(`bf:failed:${email}`);
+      return;
+    } catch {
+      // fall through to memory
+    }
+  }
+  memLockouts.set(email, Date.now() + LOCKOUT_MS);
+  memFailedAttempts.delete(email);
 }
 
-function isLocked(email: string): boolean {
-  const until = lockouts.get(email);
+async function recordFailure(email: string): Promise<void> {
+  const redis = getRedisClient();
+  if (redis?.status === 'ready') {
+    try {
+      const key = `bf:failed:${email}`;
+      const count = await redis.incr(key);
+      if (count === 1) await redis.pexpire(key, LOCKOUT_MS);
+      if (count >= MAX_ATTEMPTS) await lockAccount(email);
+      return;
+    } catch {
+      // fall through to memory
+    }
+  }
+
+  const count = (memFailedAttempts.get(email) || 0) + 1;
+  if (count >= MAX_ATTEMPTS) await lockAccount(email);
+  else memFailedAttempts.set(email, count);
+}
+
+async function isLocked(email: string): Promise<boolean> {
+  const redis = getRedisClient();
+  if (redis?.status === 'ready') {
+    try {
+      return (await redis.exists(`bf:lockout:${email}`)) === 1;
+    } catch {
+      // fall through to memory
+    }
+  }
+
+  const until = memLockouts.get(email);
   if (!until) return false;
   if (Date.now() > until) {
-    lockouts.delete(email);
+    memLockouts.delete(email);
+    memFailedAttempts.delete(email);
     return false;
   }
   return true;
 }
 
+async function clearLoginState(email: string): Promise<void> {
+  const redis = getRedisClient();
+  if (redis?.status === 'ready') {
+    try {
+      await redis.del(`bf:lockout:${email}`, `bf:failed:${email}`);
+      return;
+    } catch {
+      // fall through to memory
+    }
+  }
+  memLockouts.delete(email);
+  memFailedAttempts.delete(email);
+}
+
 export async function authRoutes(fastify: FastifyInstance) {
+  const env = getEnv();
 
   // ── POST /api/auth/login ──
   fastify.post('/login', {
@@ -71,7 +143,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     // IP-level rate limit
     const ip = request.ip;
-    if (!checkLoginRateLimit(ip)) {
+    if (!(await checkLoginRateLimit(ip))) {
       return reply.status(429).send({
         error: 'Too many requests',
         message: 'Too many login attempts. Please try again later.',
@@ -79,7 +151,7 @@ export async function authRoutes(fastify: FastifyInstance) {
     }
 
     // Account-level lockout
-    if (isLocked(body.email)) {
+    if (await isLocked(body.email)) {
       return reply.status(429).send({
         error: 'Account locked',
         message: 'Account temporarily locked due to too many failed attempts. Try again in 15 minutes.',
@@ -92,20 +164,20 @@ export async function authRoutes(fastify: FastifyInstance) {
     });
 
     if (!user || !user.active) {
-      lockAccount(body.email);
+      await recordFailure(body.email);
       logger.auth({ action: 'login_failed', userId: body.email, ip, error: 'invalid_credentials' });
       return reply.status(401).send({ error: 'Invalid credentials' });
     }
 
     const validPassword = await bcrypt.compare(body.password, user.password);
     if (!validPassword) {
-      lockAccount(body.email);
+      await recordFailure(body.email);
       logger.auth({ action: 'login_failed', userId: user.id, tenantId: user.tenantId, ip, error: 'invalid_password' });
       return reply.status(401).send({ error: 'Invalid credentials' });
     }
 
-    // Success — clear lockout
-    lockouts.delete(body.email);
+    // Success — clear lockout and attempt counter
+    await clearLoginState(body.email);
     logger.auth({ action: 'login_success', userId: user.id, tenantId: user.tenantId, ip });
 
     // Track tenant activity (inactivity enforcement)
@@ -119,11 +191,12 @@ export async function authRoutes(fastify: FastifyInstance) {
       tenantId: user.tenantId,
       email: user.email,
       role: user.role,
+      purpose: 'access',
     });
 
     const refreshToken = fastify.jwt.sign(
-      { id: user.id, tenantId: user.tenantId },
-      { expiresIn: '30d' }
+      { id: user.id, tenantId: user.tenantId, purpose: 'refresh' },
+      { expiresIn: '30d', key: env.REFRESH_TOKEN_SECRET }
     );
 
     return {
@@ -193,7 +266,14 @@ export async function authRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const decoded = fastify.jwt.verify<{ id: string; tenantId: string }>(refreshToken);
+      const decoded = fastify.jwt.verify<{ id: string; tenantId: string; purpose?: string }>(
+        refreshToken,
+        { key: env.REFRESH_TOKEN_SECRET }
+      );
+
+      if (decoded.purpose !== 'refresh' || !decoded.tenantId) {
+        return reply.status(401).send({ error: 'Invalid refresh token' });
+      }
 
       const user = await fastify.prisma.user.findUnique({
         where: { id: decoded.id },
@@ -208,6 +288,7 @@ export async function authRoutes(fastify: FastifyInstance) {
         tenantId: user.tenantId,
         email: user.email,
         role: user.role,
+        purpose: 'access',
       });
 
       return { accessToken: newToken };
@@ -580,11 +661,12 @@ export async function authRoutes(fastify: FastifyInstance) {
       tenantId: user.tenantId,
       email: user.email,
       role: user.role,
+      purpose: 'access',
     });
 
     const refreshToken = fastify.jwt.sign(
-      { id: user.id, tenantId: user.tenantId },
-      { expiresIn: '30d' }
+      { id: user.id, tenantId: user.tenantId, purpose: 'refresh' },
+      { expiresIn: '30d', key: env.REFRESH_TOKEN_SECRET }
     );
 
     return reply.status(201).send({
@@ -604,5 +686,80 @@ export async function authRoutes(fastify: FastifyInstance) {
         status: user.tenant.status,
       },
     });
+  });
+
+  // POST /api/auth/pin-switch — Fast cashier switch at POS counter via 4-digit PIN
+  fastify.post('/pin-switch', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const pinSwitchSchema = z.object({
+      pin: z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits'),
+      userId: z.string().optional(),
+    });
+    const body = pinSwitchSchema.parse(request.body);
+    const tenantId = request.tenantId;
+
+    const where: any = {
+      tenantId,
+      active: true,
+      pin: { not: null },
+    };
+    if (body.userId) {
+      where.id = body.userId;
+    }
+
+    const candidates = await fastify.prisma.user.findMany({
+      where,
+      include: { tenant: true },
+    });
+
+    let matchedUser = null;
+    for (const u of candidates) {
+      if (!u.pin) continue;
+      const ok = u.pin.startsWith('$2')
+        ? await bcrypt.compare(body.pin, u.pin)
+        : u.pin === body.pin;
+      if (ok) {
+        matchedUser = u;
+        break;
+      }
+    }
+
+    if (!matchedUser) {
+      return reply.status(401).send({ error: 'Incorrect 4-digit PIN' });
+    }
+
+    const token = fastify.jwt.sign({
+      id: matchedUser.id,
+      tenantId: matchedUser.tenantId,
+      email: matchedUser.email,
+      role: matchedUser.role,
+      purpose: 'access',
+    });
+
+    const refreshToken = fastify.jwt.sign(
+      { id: matchedUser.id, tenantId: matchedUser.tenantId, purpose: 'refresh' },
+      { expiresIn: '30d', key: env.REFRESH_TOKEN_SECRET }
+    );
+
+    return {
+      accessToken: token,
+      refreshToken,
+      user: {
+        id: matchedUser.id,
+        name: matchedUser.name,
+        email: matchedUser.email,
+        role: matchedUser.role,
+        tenantId: matchedUser.tenantId,
+        hasPin: true,
+      },
+      tenant: {
+        id: matchedUser.tenant.id,
+        name: matchedUser.tenant.name,
+        slug: matchedUser.tenant.slug,
+        plan: matchedUser.tenant.plan,
+        status: matchedUser.tenant.status,
+      },
+    };
   });
 }

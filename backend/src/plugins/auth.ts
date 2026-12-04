@@ -41,9 +41,18 @@ export const authPlugin = fp(async (fastify: FastifyInstance) => {
 
   fastify.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      await request.jwtVerify();
+      const payload = await request.jwtVerify<any>();
+      // Reject non-access tokens (refresh / password-reset) and incomplete
+      // payloads. A token without tenantId/role must never reach route logic:
+      // Prisma drops `undefined` filters, which would leak cross-tenant data.
+      if (payload.purpose && payload.purpose !== 'access') {
+        throw new Error('Token is not an access token');
+      }
+      if (!payload.tenantId || !payload.role) {
+        throw new Error('Token payload is missing tenant/role claims');
+      }
       // Also set tenantId for downstream use
-      (request as any).tenantId = (request.user as any).tenantId;
+      (request as any).tenantId = payload.tenantId;
     } catch (err) {
       reply.status(401).send({ error: 'Unauthorized', message: 'Invalid or expired token' });
     }
