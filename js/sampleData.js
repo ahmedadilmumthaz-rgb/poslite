@@ -579,7 +579,7 @@ export const INITIAL_SETTINGS = {
   counterStatus: 'OPEN',
   activeOutletId: 'outlet-1',
   userRole: 'MANAGER',
-  subscriptionTier: 'Free BoliFlow SaaS (1 Outlet)',
+  subscriptionTier: 'Standard',
   autoPrintKOT: true,
   paymentMethods: {
     cash: true,

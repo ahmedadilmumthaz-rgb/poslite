@@ -14,8 +14,8 @@ import { openBoliModal, openBoliModalWithFooter, closeBoliModal } from '../../sr
 import { toast } from '../toast.js';
 import { api } from '../api-client.js';
 
-const PLAN_MRR = { FREE: 0, LITE: 29, PRO: 99, ENTERPRISE: 299 };
-const PLAN_LABELS = { FREE: 'Free', LITE: 'Lite', PRO: 'Pro', ENTERPRISE: 'Enterprise' };
+const PLAN_MRR = { STANDARD: 29, PRO: 99, ENTERPRISE: 299 };
+const PLAN_LABELS = { STANDARD: 'Standard', PRO: 'Pro', ENTERPRISE: 'Enterprise' };
 
 let pendingUpgrades = [];
 let lastUpgradeSync = 0;
@@ -27,7 +27,7 @@ function esc(str) {
 }
 
 function mapApiTenant(t) {
-  const plan = (t.plan || 'FREE').toUpperCase();
+  const plan = (t.plan || 'STANDARD').toUpperCase();
   return {
     id: t.id,
     name: t.name,
@@ -389,7 +389,7 @@ export function renderTenantsComponent(container) {
                 </select>
                 <select id="tenant-plan-filter" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold bg-white focus:border-orange-400 focus:outline-none">
                   <option value="">All plans</option>
-                  ${['FREE','LITE','PRO','ENTERPRISE'].map(p =>
+                  ${['STANDARD','PRO','ENTERPRISE'].map(p =>
                     `<option value="${p}" ${tenantQuery.plan === p ? 'selected' : ''}>${PLAN_LABELS[p]}</option>`
                   ).join('')}
                 </select>
@@ -592,10 +592,9 @@ export function renderTenantsComponent(container) {
 
 async function openNewTenantModal() {
   const planOptions = [
+    { value: 'STANDARD', label: 'Standard ($29/mo)' },
     { value: 'PRO', label: 'Pro ($99/mo)' },
     { value: 'ENTERPRISE', label: 'Enterprise ($299/mo)' },
-    { value: 'LITE', label: 'Lite ($29/mo)' },
-    { value: 'FREE', label: 'Free Trial ($0/mo)' },
   ];
 
   const content = `

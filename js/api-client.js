@@ -3,6 +3,13 @@
 
 const API_BASE = localStorage.getItem('boliflow_api_url') || '/api';
 
+function httpError(response, body) {
+  const error = new Error(body.message || body.error || `HTTP ${response.status}`);
+  error.status = response.status;
+  error.body = body;
+  return error;
+}
+
 class ApiClient {
   constructor() {
     this.baseUrl = API_BASE;
@@ -55,7 +62,7 @@ class ApiClient {
         const retryResponse = await fetch(url, { ...options, headers });
         if (!retryResponse.ok) {
           const err = await retryResponse.json().catch(() => ({}));
-          throw new Error(err.message || err.error || `HTTP ${retryResponse.status}`);
+          throw httpError(retryResponse, err);
         }
         return retryResponse.json();
       }
@@ -65,7 +72,7 @@ class ApiClient {
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
-      throw new Error(err.message || err.error || `HTTP ${response.status}`);
+      throw httpError(response, err);
     }
 
     // DELETE returns 204 No Content

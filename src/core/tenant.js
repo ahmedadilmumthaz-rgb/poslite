@@ -43,9 +43,9 @@ class TenantManager {
    */
   getAllTenants() {
     return [
-      { id: 'tenant-1', name: 'BoliFlow Cafe & Takeout', plan: 'Free BoliFlow Plan', status: 'ACTIVE' },
-      { id: 'tenant-2', name: 'Urban Bean Roasters', plan: 'Free BoliFlow Plan', status: 'ACTIVE' },
-      { id: 'tenant-3', name: 'Artisan Bakery & Pastry', plan: 'Free BoliFlow Plan', status: 'ACTIVE' }
+      { id: 'tenant-1', name: 'BoliFlow Cafe & Takeout', plan: 'Standard', status: 'ACTIVE' },
+      { id: 'tenant-2', name: 'Urban Bean Roasters', plan: 'Standard', status: 'ACTIVE' },
+      { id: 'tenant-3', name: 'Artisan Bakery & Pastry', plan: 'Standard', status: 'ACTIVE' }
     ];
   }
 
@@ -56,7 +56,7 @@ class TenantManager {
     return {
       id: 'tenant-1',
       name: 'BoliFlow Cafe & Takeout',
-      plan: 'Free BoliFlow Plan',
+      plan: 'Standard',
       status: 'ACTIVE'
     };
   }

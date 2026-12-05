@@ -2161,9 +2161,9 @@ class Store {
   // ── OUTLETS CRUD ──
 
   addOutlet(outletData) {
-    const tier = String(this.settings.subscriptionTier || '').trim();
-    const freePlan = !tier || (/\bfree\b/i.test(tier) && !/\b(lite|pro|enterprise)\b/i.test(tier));
-    if (freePlan && this.outlets.length >= 1) return null;
+    const tier = String(this.settings.subscriptionTier || '').trim().toUpperCase();
+    const limit = /\bENTERPRISE\b/.test(tier) ? null : /\bPRO\b/.test(tier) ? 3 : 1;
+    if (limit !== null && this.outlets.length >= limit) return null;
     const newOutlet = {
       id: `outlet-${Date.now()}`,
       status: 'ACTIVE',

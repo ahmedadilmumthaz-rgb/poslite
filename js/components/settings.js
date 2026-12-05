@@ -21,32 +21,62 @@ function formatDenomLabel(val) {
   return (Math.round(n * 100) / 100).toString();
 }
 
-function isFreePlan() {
-  const tier = String(store.settings.subscriptionTier || '').trim();
-  if (!tier) return true;
-  return /\bfree\b/i.test(tier) && !/\b(lite|pro|enterprise)\b/i.test(tier);
+const OUTLET_LIMITS = { STANDARD: 1, PRO: 3, ENTERPRISE: null };
+
+function getPlanKey() {
+  const tier = String(store.settings.subscriptionTier || '').trim().toUpperCase();
+  if (/\bENTERPRISE\b/.test(tier)) return 'ENTERPRISE';
+  if (/\bPRO\b/.test(tier)) return 'PRO';
+  return 'STANDARD';
+}
+
+function getPlanLabel() {
+  return { STANDARD: 'Standard', PRO: 'Pro', ENTERPRISE: 'Enterprise' }[getPlanKey()] || 'Standard';
+}
+
+function getOutletLimit() {
+  return OUTLET_LIMITS[getPlanKey()];
+}
+
+function outletLimitReached() {
+  const limit = getOutletLimit();
+  return limit !== null && (store.outlets || []).length >= limit;
+}
+
+function outletPlanNote() {
+  const limit = getOutletLimit();
+  return limit === null
+    ? 'No outlet limit on Enterprise.'
+    : `${getPlanLabel()} plan: ${limit} outlet(s) included — upgrade to add more.`;
 }
 
 function openUpgradeModal() {
+  const limit = getOutletLimit();
+  const nextPlan = getPlanKey() === 'STANDARD' ? 'Pro' : 'Enterprise';
   const content = `
     <div class="text-center pt-2 pb-1">
       <div class="text-5xl mb-3">🚀</div>
       <h3 class="text-xl font-black text-slate-900">Upgrade to add more outlets</h3>
-      <p class="text-sm text-slate-500 mt-2 leading-relaxed">Your current <b>Free</b> plan includes
-      <b>1 outlet</b>. Add multiple locations, per-outlet branding and more by upgrading to a paid plan.</p>
+      <p class="text-sm text-slate-500 mt-2 leading-relaxed">Your current <b>${getPlanLabel()}</b> plan includes
+      <b>${limit === null ? 'unlimited' : limit}</b> outlet(s). Add more locations, priority support and
+      higher limits by upgrading to ${nextPlan}.</p>
       <div class="mt-5 rounded-2xl border border-orange-100 bg-orange-50/60 p-4 text-left text-xs text-slate-600 space-y-2">
-        <div class="flex items-center justify-between font-bold text-slate-800"><span>🏬 Outlets</span><span>Free: <b>1</b> · Paid: <b>Unlimited</b></span></div>
-        <div class="flex items-center justify-between font-bold text-slate-800"><span>🏷️ Loyalty & Reviews</span><span>Free: <b>—</b> · Paid: <b>Included</b></span></div>
-        <div class="flex items-center justify-between font-bold text-slate-800"><span>📊 Priority Support</span><span>Free: <b>—</b> · Paid: <b>Included</b></span></div>
+        <div class="flex items-center justify-between font-bold text-slate-800"><span>🏬 Outlets</span><span>Standard: <b>1</b> · Pro: <b>3</b> · Enterprise: <b>Unlimited</b></span></div>
+        <div class="flex items-center justify-between font-bold text-slate-800"><span>👥 Team members</span><span>Standard: <b>5</b> · Pro: <b>15</b></span></div>
+        <div class="flex items-center justify-between font-bold text-slate-800"><span>📊 Priority Support</span><span>Pro: <b>Included</b></span></div>
       </div>
     </div>
   `;
-  const footer = `
-    <div class="flex gap-3">
-      ${BoliButton({ id: 'upgrade-cancel-btn', label: 'Maybe later', variant: 'secondary' })}
-      ${BoliButton({ id: 'upgrade-cta-btn', label: 'Upgrade Plan', variant: 'primary', icon: '🚀' })}
-    </div>
-  `;
+  const needsEnterprise = getPlanKey() === 'PRO';
+  const footer = needsEnterprise
+    ? `<div class="flex gap-3">
+        ${BoliButton({ id: 'upgrade-cancel-btn', label: 'Maybe later', variant: 'secondary' })}
+        <a href="mailto:support@boliflow.com?subject=Enterprise%20plan" class="flex-1 h-10 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs flex items-center justify-center">Contact us</a>
+      </div>`
+    : `<div class="flex gap-3">
+        ${BoliButton({ id: 'upgrade-cancel-btn', label: 'Maybe later', variant: 'secondary' })}
+        ${BoliButton({ id: 'upgrade-cta-btn', label: 'Upgrade Plan', variant: 'primary', icon: '🚀' })}
+      </div>`;
   openBoliModalWithFooter({ id: 'upgrade-modal', title: 'Plan Upgrade Required', content, footer, size: 'md' });
   setTimeout(() => {
     document.getElementById('upgrade-cancel-btn')?.addEventListener('click', closeBoliModal);
@@ -127,7 +157,7 @@ async function openUpgradePaymentModal(request) {
       ${BoliButton({ id: 'upgrade-payment-submit', label: 'Upload receipt & submit', variant: 'primary', icon: '🧾' })}
     </div>
   `;
-  openBoliModalWithFooter({ id: 'upgrade-payment-modal', title: 'Complete Your PRO Upgrade', content, footer, size: 'md' });
+  openBoliModalWithFooter({ id: 'upgrade-payment-modal', title: 'Complete Your Plan Upgrade', content, footer, size: 'md' });
 
   setTimeout(() => {
     let receipt = null;
@@ -359,7 +389,7 @@ export function renderSettingsComponent(container) {
               <div>
                 <div class="flex items-center gap-2">
                   ${BoliBadge({ label: 'Active Plan', variant: 'primary' })}
-                  <h2 class="text-xl font-black">${settings.subscriptionTier || 'Free BoliFlow SaaS'}</h2>
+                  <h2 class="text-xl font-black">${getPlanLabel()}</h2>
                 </div>
                 <p class="text-xs text-slate-300 mt-1">Multi-location POS, Kitchen Display, cloud sync & automated reports.</p>
               </div>
@@ -378,10 +408,10 @@ export function renderSettingsComponent(container) {
             <div class="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
                 <h3 class="text-lg font-bold text-slate-900">🏬 Store Outlets</h3>
-                <p class="text-xs text-slate-400">${isFreePlan() ? 'Free plan: 1 outlet included — add more with a paid plan.' : 'No limits — add, edit, or remove locations and customize logos for each receipt.'}</p>
+                <p class="text-xs text-slate-400">${outletPlanNote()}</p>
               </div>
               <div class="flex items-center gap-2">
-                ${isFreePlan() && (store.outlets || []).length >= 1 ? BoliBadge({ label: `${store.outlets.length} of 1 on Free`, variant: 'warning' }) : ''}
+                ${outletLimitReached() ? BoliBadge({ label: `${store.outlets.length} of ${getOutletLimit()} on ${getPlanLabel()}`, variant: 'warning' }) : ''}
                 ${BoliButton({ id: 'add-outlet-btn', label: 'Add Outlet', variant: 'primary', size: 'sm' })}
               </div>
             </div>
@@ -752,7 +782,7 @@ export function renderSettingsComponent(container) {
 
   // Outlet: Add
   document.getElementById('add-outlet-btn')?.addEventListener('click', () => {
-    if (isFreePlan() && (store.outlets || []).length >= 1) {
+    if (outletLimitReached()) {
       openUpgradeModal();
       return;
     }

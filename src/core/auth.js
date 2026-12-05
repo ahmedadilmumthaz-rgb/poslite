@@ -21,6 +21,9 @@ class AuthManager {
         const me = await api.getMe();
         this.user = me.user || me;
         authPersistence.save(this.user);
+        if (me.tenant) {
+          localStorage.setItem('boliflow_current_tenant', JSON.stringify(me.tenant));
+        }
       } catch {
         this.user = null;
         authPersistence.clear();
@@ -43,6 +46,9 @@ class AuthManager {
     const data = await api.login(email, password);
     this.user = data.user;
     authPersistence.save(this.user);
+    if (data.tenant) {
+      localStorage.setItem('boliflow_current_tenant', JSON.stringify(data.tenant));
+    }
     bus.emit(EVENTS.ROLE_CHANGED, { user: this.user });
     return this.user;
   }

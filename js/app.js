@@ -81,7 +81,7 @@ function renderLandingPage() {
         <div class="max-w-4xl mx-auto text-center relative z-10">
           <div class="inline-flex items-center gap-2 bg-orange-100 text-orange-700 font-bold text-xs px-4 py-1.5 rounded-full mb-6">
             <span class="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></span>
-            100% Free SaaS POS for Takeouts, Cafes & Retail
+            30-day free trial • No card required
           </div>
           <h1 class="text-5xl md:text-7xl font-black text-slate-900 tracking-tight leading-[1.05] mb-6">
             Run your store<br/>
@@ -102,7 +102,7 @@ function renderLandingPage() {
 
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button id="landing-cta-btn" class="h-14 px-8 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-base shadow-xl shadow-orange-500/30 hover:shadow-orange-500/50 transition active:scale-[0.98]">
-              Request Free Access →
+              Start 30-Day Trial →
             </button>
             <div class="flex items-center gap-3 text-sm text-slate-500 font-semibold">
               <div class="flex -space-x-2">
@@ -162,8 +162,8 @@ function renderLandingPage() {
             <!-- 6. Multi-Tenant SaaS & Security -->
             <div class="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-lg transition group">
               <div class="w-14 h-14 rounded-2xl bg-rose-100 flex items-center justify-center text-2xl mb-5 group-hover:scale-110 transition">🔒</div>
-              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Free SaaS & Security</h3>
-              <p class="text-slate-500 text-sm leading-relaxed">100% Free SaaS tier (1 outlet per user), invite-only role permissions (Owner, Manager, Cashier), JWT security, and complete audit trails.</p>
+              <h3 class="font-extrabold text-slate-900 text-lg mb-2">Secure SaaS & Ownership</h3>
+              <p class="text-slate-500 text-sm leading-relaxed">30-day free trial, invite-only role permissions (Owner, Manager, Cashier), JWT security, and complete audit trails.</p>
             </div>
           </div>
         </div>
@@ -245,9 +245,9 @@ function renderLandingPage() {
       <section class="py-20 px-6">
         <div class="max-w-3xl mx-auto text-center">
           <h2 class="text-3xl md:text-4xl font-black text-slate-900 mb-4">Ready to upgrade your store?</h2>
-          <p class="text-slate-500 text-lg mb-8">Get free access and start taking orders in minutes.</p>
+          <p class="text-slate-500 text-lg mb-8">Start your 30-day free trial and take orders in minutes.</p>
           <button id="landing-bottom-cta" class="h-14 px-10 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-base shadow-xl shadow-orange-500/30 hover:shadow-orange-500/50 transition active:scale-[0.98]">
-            Request Free Access →
+            Start 30-Day Trial →
           </button>
         </div>
       </section>
@@ -261,7 +261,7 @@ function renderLandingPage() {
             </div>
             <span class="font-bold text-sm text-slate-600">Powered by BoliFlow SaaS POS</span>
           </div>
-          <p class="text-xs text-slate-400">© 2026 BoliFlow. 100% Free POS for Cafes & Takeouts.</p>
+          <p class="text-xs text-slate-400">© 2026 BoliFlow. Cloud POS for Cafes & Takeouts.</p>
         </div>
       </footer>
     </div>
@@ -572,7 +572,9 @@ function renderSaasHeader() {
   const outlets = store.outlets || [];
   const activeOutletId = store.settings.activeOutletId || 'outlet-1';
   const role = auth.getCurrentUser()?.role || store.settings.userRole || 'MANAGER';
-  const plan = store.settings.subscriptionTier || 'Free BoliFlow SaaS';
+  const planRaw = store.settings.subscriptionTier || 'STANDARD';
+  const planLabels = { STANDARD: 'Standard', PRO: 'Pro', ENTERPRISE: 'Enterprise' };
+  const plan = planLabels[String(planRaw).toUpperCase()] || planRaw;
   const currentUser = auth.getCurrentUser();
 
   const outletOptionsHtml = outlets.map(o => `
@@ -795,10 +797,55 @@ function renderApp() {
   }
 }
 
+function renderSubscriptionBlocked(message, reason) {
+  const sidebar = document.querySelector('aside');
+  const cart = document.getElementById('cart-sidebar-container');
+  const header = document.getElementById('saas-header-bar');
+  if (sidebar) sidebar.style.display = 'none';
+  if (cart) cart.style.display = 'none';
+  if (header) header.style.display = 'none';
+
+  const safe = String(message || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+
+  const title = reason === 'trial_expired' ? 'Your 30-day trial has ended'
+    : reason === 'suspended' ? 'Account suspended'
+    : reason === 'archived' ? 'Workspace archived'
+    : reason === 'cancelled' ? 'Account cancelled'
+    : 'Subscription inactive';
+
+  const main = document.getElementById('main-content');
+  if (!main) return;
+  main.innerHTML = `
+    <div class="min-h-[85vh] flex items-center justify-center px-6">
+      <div class="max-w-md w-full text-center bg-white border border-slate-200 rounded-3xl shadow-xl p-8">
+        <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4 text-2xl">⏳</div>
+        <h1 class="text-2xl font-black text-slate-900">${title}</h1>
+        <p class="text-sm text-slate-500 mt-2 leading-relaxed">${safe}</p>
+        <p class="text-xs text-slate-400 mt-3">Your data is safe. Choose a plan to keep using BoliFlow, or contact support.</p>
+        <div class="mt-6 flex flex-col sm:flex-row gap-3">
+          <a href="mailto:support@boliflow.com" class="flex-1 h-11 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-sm flex items-center justify-center">Contact support</a>
+          <button id="blocked-logout-btn" class="flex-1 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Sign out</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById('blocked-logout-btn')?.addEventListener('click', () => {
+    auth.signOut();
+    location.reload();
+  });
+}
+
 async function bootApp() {
   // Initialize IndexedDB and load cached data
   await offlineDB.openDB();
   await store.loadFromDB();
+
+  const currentTenant = tenant.getCurrentTenant();
+  if (currentTenant?.plan) {
+    store.settings.subscriptionTier = currentTenant.plan;
+  }
 
   // Multi-tab protection: warn user if another tab is active
   multiTabGuard.init(
@@ -806,13 +853,23 @@ async function bootApp() {
     () => toast.info('You are the primary tab.'),
   );
 
-  // Subscription check (non-blocking for demo)
+  // Subscription check — block expired trials/suspended tenants before sync.
   if (api.getToken() && api.isOnline()) {
-    api.checkSubscription().then(sub => {
+    try {
+      const sub = await api.checkSubscription();
+      if (sub && sub.plan) {
+        store.settings.subscriptionTier = sub.plan;
+      }
       if (sub && sub.warning && sub.daysLeft !== null) {
         toast.warning(`Trial expires in ${sub.daysLeft} day${sub.daysLeft === 1 ? '' : 's'}. Upgrade to keep using BoliFlow.`);
       }
-    }).catch(() => {});
+    } catch (err) {
+      if (err?.status === 403 && err?.body?.reason) {
+        renderSubscriptionBlocked(err.body.message || err.message, err.body.reason);
+        return;
+      }
+      // Network errors must not lock out offline use.
+    }
   }
 
   // Sync from API (updates IndexedDB + localStorage)
