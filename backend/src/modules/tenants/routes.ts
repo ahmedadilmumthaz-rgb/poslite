@@ -5,16 +5,10 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { changeTenantStatus } from '../../services/tenant-lifecycle';
-
-const PLAN_MRR: Record<string, number> = {
-  FREE: 0,
-  LITE: 29,
-  PRO: 99,
-  ENTERPRISE: 299,
-};
+import { getPlan, getPlanLimits, trialEndsAt as computeTrialEndsAt } from '../../config/plans';
 
 const tenantStatusSchema = z.enum(['ACTIVE', 'TRIALING', 'SUSPENDED', 'CANCELLED', 'ARCHIVED']);
-const planSchema = z.enum(['FREE', 'LITE', 'PRO', 'ENTERPRISE']);
+const planSchema = z.enum(['STANDARD', 'PRO', 'ENTERPRISE']);
 
 const listQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -125,8 +119,8 @@ export async function tenantRoutes(fastify: FastifyInstance) {
       grouped.find((g) => g.status === status)?._count._all ?? 0;
 
     const mrr =
-      subscriptions.reduce((sum, s) => sum + (PLAN_MRR[s.plan] ?? 0), 0) +
-      withoutSubscription.reduce((sum, t) => sum + (PLAN_MRR[t.plan] ?? 0), 0);
+      subscriptions.reduce((sum, s) => sum + getPlan(s.plan).mrr, 0) +
+      withoutSubscription.reduce((sum, t) => sum + getPlan(t.plan).mrr, 0);
 
     return {
       total,
@@ -223,25 +217,60 @@ export async function tenantRoutes(fastify: FastifyInstance) {
       });
     }
 
+    // Refuse downgrades that would leave the tenant above its new limits.
+    if (body.plan && body.plan !== exists.plan) {
+      const limits = getPlanLimits(body.plan);
+      const label = getPlan(body.plan).label;
+
+      if (limits.outlets !== null) {
+        const outletCount = await fastify.prisma.outlet.count({ where: { tenantId: id } });
+        if (outletCount > limits.outlets) {
+          return reply.status(409).send({
+            error: 'Plan limit exceeded',
+            code: 'PLAN_LIMIT_OUTLETS',
+            message: `This tenant has ${outletCount} outlets; the ${label} plan allows ${limits.outlets}.`,
+          });
+        }
+      }
+
+      if (limits.users !== null) {
+        const [userCount, inviteCount] = await Promise.all([
+          fastify.prisma.user.count({ where: { tenantId: id, active: true } }),
+          fastify.prisma.invite.count({
+            where: { tenantId: id, acceptedAt: null, expiresAt: { gt: new Date() } },
+          }),
+        ]);
+        const usedSeats = userCount + inviteCount;
+        if (usedSeats > limits.users) {
+          return reply.status(409).send({
+            error: 'Plan limit exceeded',
+            code: 'PLAN_LIMIT_USERS',
+            message: `This tenant has ${usedSeats} user seat(s) in use; the ${label} plan allows ${limits.users}.`,
+          });
+        }
+      }
+    }
+
     await fastify.prisma.$transaction(async (tx) => {
       if (body.name) {
         await tx.tenant.update({ where: { id }, data: { name: body.name } });
       }
 
-      if (body.status && body.status !== exists.status) {
-        await changeTenantStatus(tx, {
-          tenantId: id,
-          status: body.status,
-          reason: body.reason || 'manual',
-          actorId: request.user.id,
-        });
-      }
-
       if (body.plan && body.plan !== exists.plan) {
+        const nextStatus =
+          body.status === 'TRIALING' || (!body.status && exists.status === 'TRIALING')
+            ? 'TRIAL'
+            : 'ACTIVE';
+
         await tx.subscription.upsert({
           where: { tenantId: id },
-          create: { tenantId: id, plan: body.plan, status: 'ACTIVE' },
-          update: { plan: body.plan, status: 'ACTIVE', trialEndsAt: null },
+          create: {
+            tenantId: id,
+            plan: body.plan,
+            status: nextStatus,
+            trialEndsAt: nextStatus === 'TRIAL' ? computeTrialEndsAt() : null,
+          },
+          update: { plan: body.plan },
         });
         await tx.tenant.update({ where: { id }, data: { plan: body.plan } });
         await tx.tenantAuditLog.create({
@@ -253,6 +282,28 @@ export async function tenantRoutes(fastify: FastifyInstance) {
             metadata: { from: exists.plan, to: body.plan },
           },
         });
+      }
+
+      if (body.status && body.status !== exists.status) {
+        await changeTenantStatus(tx, {
+          tenantId: id,
+          status: body.status,
+          reason: body.reason || 'manual',
+          actorId: request.user.id,
+        });
+
+        // Keep the subscription row aligned with the trial/active tenant state.
+        if (body.status === 'ACTIVE') {
+          await tx.subscription.updateMany({
+            where: { tenantId: id },
+            data: { status: 'ACTIVE', trialEndsAt: null },
+          });
+        } else if (body.status === 'TRIALING') {
+          await tx.subscription.updateMany({
+            where: { tenantId: id },
+            data: { status: 'TRIAL', trialEndsAt: computeTrialEndsAt() },
+          });
+        }
       }
     });
 

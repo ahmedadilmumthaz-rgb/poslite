@@ -6,11 +6,12 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getEnv } from '../../config/env';
 import { accessRequestSchema, createAccessRequest } from '../../services/access-requests';
+import { trialEndsAt as computeTrialEndsAt } from '../../config/plans';
 
 const onboardingSchema = z.object({
   businessName: z.string().min(2, 'Business name is required'),
   businessType: z.enum(['CAFE', 'BAKERY', 'RESTAURANT', 'TAKEAWAY', 'RETAIL', 'OTHER']).default('CAFE'),
-  plan: z.enum(['FREE', 'LITE', 'PRO', 'ENTERPRISE']).default('FREE'),
+  plan: z.enum(['STANDARD', 'PRO', 'ENTERPRISE']).default('STANDARD'),
   owner: z.object({
     name: z.string().min(2, 'Owner name is required'),
     email: z.string().email('Valid email is required'),
@@ -84,8 +85,7 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
     }
 
     const hashedPassword = await bcrypt.hash(body.owner.password, 12);
-    const trialEndsAt = new Date();
-    trialEndsAt.setDate(trialEndsAt.getDate() + 30);
+    const trialEnd = computeTrialEndsAt();
 
     // Create everything in a single transaction
     const result = await fastify.prisma.$transaction(async (tx) => {
@@ -94,7 +94,7 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
         data: {
           name: body.businessName,
           slug,
-          status: 'ACTIVE',
+          status: 'TRIALING',
           plan: body.plan,
         },
       });
@@ -145,13 +145,13 @@ export async function onboardingRoutes(fastify: FastifyInstance) {
         },
       });
 
-      // 5. Create subscription
+      // 5. Create subscription (every new tenant starts on a trial)
       await tx.subscription.create({
         data: {
           tenantId: tenant.id,
           plan: body.plan,
-          status: body.plan === 'FREE' ? 'TRIAL' : 'ACTIVE',
-          trialEndsAt: body.plan === 'FREE' ? trialEndsAt : null,
+          status: 'TRIAL',
+          trialEndsAt: trialEnd,
         },
       });
 

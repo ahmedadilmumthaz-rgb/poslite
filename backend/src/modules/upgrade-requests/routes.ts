@@ -7,9 +7,10 @@ import { z } from 'zod';
 import { randomBytes } from 'crypto';
 import { emailService } from '../../services/email';
 import { logger } from '../../utils/logger';
+import { changeTenantStatus } from '../../services/tenant-lifecycle';
 
 const submitSchema = z.object({
-  requestedPlan: z.enum(['FREE', 'LITE', 'PRO', 'ENTERPRISE']).default('PRO'),
+  requestedPlan: z.enum(['PRO', 'ENTERPRISE']).default('PRO'),
   outletCount: z.number().int().min(1).max(1000).default(1),
   billingPeriod: z.enum(['MONTHLY']).default('MONTHLY'),
   notes: z.string().max(500).optional(),
@@ -43,7 +44,7 @@ export async function upgradeRequestRoutes(fastify: FastifyInstance) {
     if (!tenant) {
       return reply.status(404).send({ error: 'Tenant not found' });
     }
-    if (tenant.plan !== 'FREE') {
+    if (tenant.plan !== 'STANDARD') {
       return reply.status(400).send({ error: 'Your account is already on a paid plan' });
     }
 
@@ -160,14 +161,22 @@ export async function upgradeRequestAdminRoutes(fastify: FastifyInstance) {
     }
 
     const tenantId = upgradeRequest.tenantId;
-    await fastify.prisma.$transaction([
-      fastify.prisma.subscription.upsert({
+    const requestedPlan = upgradeRequest.requestedPlan as 'PRO' | 'ENTERPRISE';
+
+    await fastify.prisma.$transaction(async (tx) => {
+      await tx.subscription.upsert({
         where: { tenantId },
-        create: { tenantId, plan: 'PRO', status: 'ACTIVE' },
-        update: { plan: 'PRO', status: 'ACTIVE' },
-      }),
-      fastify.prisma.tenant.update({ where: { id: tenantId }, data: { plan: 'PRO' } }),
-    ]);
+        create: { tenantId, plan: requestedPlan, status: 'ACTIVE' },
+        update: { plan: requestedPlan, status: 'ACTIVE', trialEndsAt: null },
+      });
+      await tx.tenant.update({ where: { id: tenantId }, data: { plan: requestedPlan } });
+      await changeTenantStatus(tx, {
+        tenantId,
+        status: 'ACTIVE',
+        reason: 'upgrade approved',
+        actorId: request.user.id,
+      });
+    });
 
     const approved = await fastify.prisma.upgradeRequest.update({
       where: { id },

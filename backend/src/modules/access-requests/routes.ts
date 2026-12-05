@@ -6,6 +6,7 @@ import { randomBytes } from 'crypto';
 import { emailService } from '../../services/email';
 import { logger } from '../../utils/logger';
 import { accessRequestSchema, createAccessRequest } from '../../services/access-requests';
+import { trialEndsAt as computeTrialEndsAt } from '../../config/plans';
 
 async function generateUniqueSlug(prisma: any, name: string): Promise<string> {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'store';
@@ -71,16 +72,20 @@ export async function accessRequestAdminRoutes(fastify: FastifyInstance) {
       return reply.status(409).send({ error: `Request already ${accessRequest.status.toLowerCase()}` });
     }
 
-    // Create tenant + default outlet
+    // Create tenant + default outlet + 30-day trial subscription
     const slug = await generateUniqueSlug(fastify.prisma, accessRequest.businessName);
+    const trialEnd = computeTrialEndsAt();
     const tenant = await fastify.prisma.tenant.create({
       data: {
         name: accessRequest.businessName,
         slug,
-        plan: 'FREE',
+        plan: 'STANDARD',
         status: 'TRIALING',
         outlets: {
           create: { name: `${accessRequest.businessName} - Main`, code: `${slug}-01` },
+        },
+        subscription: {
+          create: { plan: 'STANDARD', status: 'TRIAL', trialEndsAt: trialEnd },
         },
       },
     });

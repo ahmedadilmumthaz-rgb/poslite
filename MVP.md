@@ -273,7 +273,7 @@ The single-transaction endpoint creates:
 - `GET /api/auth/subscription-check` returns plan status, days remaining
 - Frontend shows warning toasts at ≤3 days remaining
 - Expired trials block access (tenant status → SUSPENDED)
-- Plans: FREE (limited), LITE, PRO (default trial), ENTERPRISE
+- Plans: Standard (1 outlet), Pro (up to 3 outlets), Enterprise (custom). Every new tenant starts on a 30-day trial.
 
 ### Role-Based Access Control
 

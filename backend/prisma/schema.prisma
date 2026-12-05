@@ -23,8 +23,7 @@ enum TenantStatus {
 }
 
 enum PlanType {
-  FREE
-  LITE
+  STANDARD
   PRO
   ENTERPRISE
 }
@@ -98,7 +97,7 @@ model Tenant {
   name      String
   slug      String       @unique
   status    TenantStatus @default(ACTIVE)
-  plan      PlanType     @default(FREE)
+  plan      PlanType     @default(STANDARD)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
@@ -426,7 +425,7 @@ model Subscription {
   id          String    @id @default(uuid())
   tenantId    String    @unique
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan        PlanType  @default(FREE)
+  plan        PlanType  @default(STANDARD)
   status      String    @default("TRIAL")
   trialEndsAt DateTime?
   createdAt   DateTime  @default(now())
