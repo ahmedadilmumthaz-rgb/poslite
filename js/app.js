@@ -26,7 +26,144 @@ import { renderKitchenComponent } from './components/kitchen.js';
 import { renderTenantsComponent } from './components/tenants.js';
 import { renderAdminDashboard } from './components/admin.js';
 import { openDailyClosingModal } from './components/closing.js';
+import { openPlanChooser } from './components/billing.js';
 import { playServerPagingChime, playAggregatorOrderChime } from './utils/scanner.js';
+
+const LANDING_PLAN_FALLBACKS = [
+  {
+    key: 'STANDARD',
+    label: 'Standard',
+    price: 29,
+    tagline: 'For a single outlet getting started.',
+    features: ['1 outlet', '5 team members', 'Core POS + inventory', 'Daily Z-reports', 'Email support'],
+  },
+  {
+    key: 'PRO',
+    label: 'Pro',
+    price: 99,
+    tagline: 'For growing stores and multi-outlet operators.',
+    features: ['Up to 3 outlets', '15 team members', 'Purchasing, suppliers & transfers', 'Priority support', 'Advanced reports'],
+  },
+  {
+    key: 'ENTERPRISE',
+    label: 'Enterprise',
+    price: 299,
+    tagline: 'For chains that need custom limits and support.',
+    features: ['Unlimited outlets', 'Unlimited team members', 'Dedicated support', 'Custom onboarding', 'Integrations'],
+  },
+];
+
+const LANDING_TESTIMONIAL_FALLBACKS = [
+  {
+    name: 'James D.',
+    business: 'Café Owner, Melbourne',
+    quote: 'The automatic daily Z-report email is phenomenal. Every evening when our register closes, I get full sales and product breakdowns in my inbox.',
+    rating: 5,
+  },
+  {
+    name: 'Sarah K.',
+    business: 'Bakery Manager, Sydney',
+    quote: 'The kitchen display alone saved us 15 minutes per rush. Orders fly in immediately with modifiers, no paper tickets lost.',
+    rating: 5,
+  },
+  {
+    name: 'Mike R.',
+    business: 'Takeout Chain, Brisbane',
+    quote: 'Exporting to Excel and PDF takes one click. Our monthly bookkeeping and tax reports are completely painless now.',
+    rating: 5,
+  },
+];
+
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+}
+
+function landingFeaturesHtml(features) {
+  return (Array.isArray(features) ? features : [])
+    .map(f => `<li class="flex items-start gap-2"><span class="text-emerald-500 font-black">✓</span><span>${escapeHtml(f)}</span></li>`)
+    .join('');
+}
+
+function landingPlanCardHtml(plan, currency = '$') {
+  const featured = plan.key === 'PRO';
+  return `
+    <div class="relative bg-white rounded-3xl p-7 border ${featured ? 'border-orange-400 shadow-xl shadow-orange-500/10' : 'border-slate-200'} flex flex-col">
+      ${featured ? '<div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-orange-500 text-white text-[10px] font-black uppercase tracking-wider">Most popular</div>' : ''}
+      <div class="text-xs font-black uppercase tracking-wider text-slate-400">${escapeHtml(plan.label)}</div>
+      <div class="mt-3 flex items-baseline gap-1">
+        <span class="text-4xl font-black text-slate-900" data-plan-price="${plan.key}">${escapeHtml(currency)}${plan.price}</span>
+        <span class="text-sm text-slate-400 font-bold">/mo</span>
+      </div>
+      <p class="text-sm text-slate-500 mt-2 min-h-[40px]" data-plan-tagline="${plan.key}">${escapeHtml(plan.tagline)}</p>
+      <ul class="mt-5 space-y-2 text-sm text-slate-600 flex-1" data-plan-features="${plan.key}">${landingFeaturesHtml(plan.features)}</ul>
+      ${plan.key === 'ENTERPRISE'
+        ? `<a href="mailto:support@boliflow.com?subject=Enterprise%20plan" class="mt-6 h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm flex items-center justify-center">Contact us</a>`
+        : `<button data-plan-cta="${plan.key}" class="mt-6 h-11 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-sm hover:opacity-95 transition">Start 30-Day Trial</button>`}
+    </div>
+  `;
+}
+
+function landingTestimonialHtml(t, index = 0) {
+  const colors = ['bg-orange-500', 'bg-blue-500', 'bg-emerald-500', 'bg-purple-500', 'bg-rose-500'];
+  const initials = String(t.name || '?')
+    .split(/\s+/)
+    .map(part => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const rating = Math.min(5, Math.max(1, Number(t.rating) || 5));
+  return `
+    <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
+      <div class="flex gap-1 text-orange-400 text-sm mb-4">${'★'.repeat(rating)}</div>
+      <p class="text-slate-300 text-sm leading-relaxed mb-5">"${escapeHtml(t.quote)}"</p>
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full ${colors[index % colors.length]} flex items-center justify-center text-white font-bold text-xs">${escapeHtml(initials)}</div>
+        <div>
+          <div class="text-white font-bold text-sm">${escapeHtml(t.name)}</div>
+          <div class="text-slate-500 text-xs">${escapeHtml(t.business || '')}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function applyLandingContent(cfg) {
+  if (!cfg || !cfg.plans) return;
+  const currency = cfg.currency || '$';
+
+  for (const key of ['STANDARD', 'PRO', 'ENTERPRISE']) {
+    const plan = cfg.plans[key];
+    if (!plan) continue;
+
+    const priceEl = document.querySelector(`[data-plan-price="${key}"]`);
+    if (priceEl) priceEl.textContent = `${currency}${plan.price}`;
+
+    const taglineEl = document.querySelector(`[data-plan-tagline="${key}"]`);
+    if (taglineEl) taglineEl.textContent = plan.tagline || '';
+
+    const featuresEl = document.querySelector(`[data-plan-features="${key}"]`);
+    if (featuresEl) featuresEl.innerHTML = landingFeaturesHtml(plan.features);
+  }
+
+  const testimonialsEl = document.getElementById('landing-testimonials');
+  if (testimonialsEl && Array.isArray(cfg.testimonials)) {
+    testimonialsEl.innerHTML = cfg.testimonials.length
+      ? cfg.testimonials.map(landingTestimonialHtml).join('')
+      : '<p class="text-slate-400 text-sm md:col-span-3 text-center py-8">No testimonials yet.</p>';
+  }
+}
+
+async function hydrateLandingContent() {
+  if (!api.isOnline()) return;
+  try {
+    const cfg = await api.getLandingConfig();
+    applyLandingContent(cfg);
+  } catch {
+    // Keep the built-in fallbacks when the public endpoint is unavailable.
+  }
+}
 
 let currentRoute = 'home';
 let appReady = false;
@@ -196,6 +333,19 @@ function renderLandingPage() {
         </div>
       </section>
 
+      <!-- PRICING -->
+      <section class="py-20 px-6 bg-white">
+        <div class="max-w-6xl mx-auto">
+          <div class="text-center mb-14">
+            <h2 class="text-3xl md:text-4xl font-black text-slate-900 mb-4">Simple plans that grow with you</h2>
+            <p class="text-slate-500 text-lg">Start with a 30-day free trial. No card required.</p>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            ${LANDING_PLAN_FALLBACKS.map(p => landingPlanCardHtml(p)).join('')}
+          </div>
+        </div>
+      </section>
+
       <!-- TESTIMONIALS -->
       <section class="py-20 px-6 bg-slate-900">
         <div class="max-w-5xl mx-auto">
@@ -203,40 +353,8 @@ function renderLandingPage() {
             <h2 class="text-3xl md:text-4xl font-black text-white mb-4">Loved by cafe & takeout owners</h2>
             <p class="text-slate-400 text-lg">Real feedback from real businesses operating daily.</p>
           </div>
-          <div class="grid md:grid-cols-3 gap-6">
-            <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
-              <div class="flex gap-1 text-orange-400 text-sm mb-4">★★★★★</div>
-              <p class="text-slate-300 text-sm leading-relaxed mb-5">"The automatic daily Z-report email is phenomenal. Every evening when our register closes, I get full sales and product breakdowns in my inbox."</p>
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center text-white font-bold text-xs">JD</div>
-                <div>
-                  <div class="text-white font-bold text-sm">James D.</div>
-                  <div class="text-slate-500 text-xs">Café Owner, Melbourne</div>
-                </div>
-              </div>
-            </div>
-            <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
-              <div class="flex gap-1 text-orange-400 text-sm mb-4">★★★★★</div>
-              <p class="text-slate-300 text-sm leading-relaxed mb-5">"The kitchen display alone saved us 15 min per rush. Orders fly in immediately with modifiers, no paper tickets lost."</p>
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xs">SK</div>
-                <div>
-                  <div class="text-white font-bold text-sm">Sarah K.</div>
-                  <div class="text-slate-500 text-xs">Bakery Manager, Sydney</div>
-                </div>
-              </div>
-            </div>
-            <div class="bg-slate-800 rounded-3xl p-7 border border-slate-700">
-              <div class="flex gap-1 text-orange-400 text-sm mb-4">★★★★★</div>
-              <p class="text-slate-300 text-sm leading-relaxed mb-5">"Exporting to Excel and PDF takes one click. Our monthly bookkeeping and tax reports are completely painless now."</p>
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-green-500 flex items-center justify-center text-white font-bold text-xs">MR</div>
-                <div>
-                  <div class="text-white font-bold text-sm">Mike R.</div>
-                  <div class="text-slate-500 text-xs">Takeout Chain, Brisbane</div>
-                </div>
-              </div>
-            </div>
+          <div id="landing-testimonials" class="grid md:grid-cols-3 gap-6">
+            ${LANDING_TESTIMONIAL_FALLBACKS.map(landingTestimonialHtml).join('')}
           </div>
         </div>
       </section>
@@ -282,6 +400,11 @@ function renderLandingPage() {
   document.getElementById('landing-cta-btn')?.addEventListener('click', () => renderAccessRequestForm());
   document.getElementById('landing-bottom-cta')?.addEventListener('click', () => renderAccessRequestForm());
   document.getElementById('landing-request-access-btn')?.addEventListener('click', () => renderAccessRequestForm());
+  document.querySelectorAll('[data-plan-cta]').forEach(btn => {
+    btn.addEventListener('click', () => renderAccessRequestForm());
+  });
+
+  hydrateLandingContent();
 }
 
 function renderAccessRequestForm() {
@@ -817,20 +940,27 @@ function renderSubscriptionBlocked(message, reason) {
 
   const main = document.getElementById('main-content');
   if (!main) return;
+  const canPay = reason === 'trial_expired' || reason === 'expired';
   main.innerHTML = `
     <div class="min-h-[85vh] flex items-center justify-center px-6">
       <div class="max-w-md w-full text-center bg-white border border-slate-200 rounded-3xl shadow-xl p-8">
         <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4 text-2xl">⏳</div>
         <h1 class="text-2xl font-black text-slate-900">${title}</h1>
         <p class="text-sm text-slate-500 mt-2 leading-relaxed">${safe}</p>
-        <p class="text-xs text-slate-400 mt-3">Your data is safe. Choose a plan to keep using BoliFlow, or contact support.</p>
-        <div class="mt-6 flex flex-col sm:flex-row gap-3">
-          <a href="mailto:support@boliflow.com" class="flex-1 h-11 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-sm flex items-center justify-center">Contact support</a>
-          <button id="blocked-logout-btn" class="flex-1 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Sign out</button>
+        <p class="text-xs text-slate-400 mt-3">Your data is safe.${canPay ? ' Choose a plan to keep using BoliFlow.' : ' Contact support to reactivate your workspace.'}</p>
+        <div class="mt-6 flex flex-col gap-3">
+          ${canPay ? `<button id="blocked-pay-btn" class="h-11 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-extrabold text-sm">Choose a plan & pay</button>` : ''}
+          <div class="flex flex-col sm:flex-row gap-3">
+            <a href="mailto:support@boliflow.com" class="flex-1 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center">Contact support</a>
+            <button id="blocked-logout-btn" class="flex-1 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Sign out</button>
+          </div>
         </div>
       </div>
     </div>
   `;
+  document.getElementById('blocked-pay-btn')?.addEventListener('click', () => {
+    openPlanChooser({ onPaid: () => location.reload() });
+  });
   document.getElementById('blocked-logout-btn')?.addEventListener('click', () => {
     auth.signOut();
     location.reload();
@@ -861,7 +991,8 @@ async function bootApp() {
         store.settings.subscriptionTier = sub.plan;
       }
       if (sub && sub.warning && sub.daysLeft !== null) {
-        toast.warning(`Trial expires in ${sub.daysLeft} day${sub.daysLeft === 1 ? '' : 's'}. Upgrade to keep using BoliFlow.`);
+        const what = sub.reason === 'trial_active' ? 'Trial' : 'Plan';
+        toast.warning(`${what} expires in ${sub.daysLeft} day${sub.daysLeft === 1 ? '' : 's'}. Upgrade or renew to keep using BoliFlow.`);
       }
     } catch (err) {
       if (err?.status === 403 && err?.body?.reason) {

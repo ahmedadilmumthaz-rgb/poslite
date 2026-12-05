@@ -35,10 +35,13 @@ function mapApiTenant(t) {
     domain: t.domains?.[0]?.domain || '—',
     contactEmail: t.contactEmail || '—',
     plan: PLAN_LABELS[plan] || t.plan,
-    mrr: PLAN_MRR[plan] ?? 0,
+    mrr: Number(t.mrr) || PLAN_MRR[plan] || 0,
     outletsCount: t.outletsCount || 0,
     status: t.status || 'ACTIVE',
     createdAt: (t.createdAt || '').slice(0, 10),
+    subscriptionStatus: t.subscriptionStatus || null,
+    trialEndsAt: t.trialEndsAt || null,
+    trialDaysLeft: t.trialDaysLeft ?? null,
   };
 }
 
@@ -284,6 +287,7 @@ export function renderTenantsComponent(container) {
     { key: 'mrr', label: 'Billing MRR' },
     { key: 'outlets', label: 'Outlets' },
     { key: 'status', label: 'Status' },
+    { key: 'trial', label: 'Trial' },
     { key: 'created', label: 'Created Date' },
     { key: 'actions', label: 'Actions', align: 'right' }
   ];
@@ -307,6 +311,27 @@ export function renderTenantsComponent(container) {
         { html: `<span class="font-black text-slate-900 text-sm">${formatCurrency(tenant.mrr, symbol)} <span class="text-[10px] text-slate-400 font-normal">/mo</span></span>` },
         { html: `<span class="font-bold text-slate-700 text-sm">${tenant.outletsCount || 1} location(s)</span>` },
         { html: getStatusBadge(tenant.status) },
+        { html: (() => {
+          const isTrial = tenant.subscriptionStatus === 'TRIAL';
+          const days = tenant.trialDaysLeft;
+          const label = isTrial
+            ? (days === null ? 'Trial' : `${days}d left`)
+            : (tenant.subscriptionStatus || '—');
+          const tone = isTrial && days !== null && days <= 3
+            ? 'text-red-500'
+            : isTrial ? 'text-amber-600' : 'text-slate-400';
+          const canExtend = tenant.status !== 'ARCHIVED';
+          const canEnd = isTrial;
+          return `
+            <div class="flex flex-col gap-1">
+              <span class="text-[10px] font-black uppercase tracking-wider ${tone}">${label}</span>
+              <div class="flex items-center gap-1">
+                ${canExtend ? `<button data-extend-trial-tenant-id="${tenant.id}" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold hover:bg-amber-100 transition">Extend</button>` : ''}
+                ${canEnd ? `<button data-end-trial-tenant-id="${tenant.id}" class="px-2 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 text-[10px] font-bold hover:bg-red-100 transition">End</button>` : ''}
+              </div>
+            </div>
+          `;
+        })() },
         { html: `<span class="text-xs text-slate-400">${tenant.createdAt}</span>` },
         { align: 'right', html: `
           <div class="flex items-center justify-end gap-2">
@@ -344,6 +369,8 @@ export function renderTenantsComponent(container) {
           <p class="text-slate-400 text-sm mt-0.5">Platform multi-tenant directory, subscription tiers, and billing MRR</p>
         </div>
         <div class="flex items-center gap-3">
+          ${BoliButton({ id: 'swipe-settings-btn', label: 'Payments', variant: 'secondary', icon: '💳' })}
+          ${BoliButton({ id: 'landing-content-btn', label: 'Landing Page', variant: 'secondary', icon: '🎨' })}
           ${BoliButton({ id: 'access-requests-btn', label: 'Access Requests', variant: 'secondary', icon: '📨' })}
           ${BoliButton({ id: 'add-tenant-btn', label: 'Onboard New Tenant', variant: 'primary', icon: '+' })}
         </div>
@@ -451,6 +478,50 @@ export function renderTenantsComponent(container) {
       });
     });
 
+    container.querySelectorAll('[data-extend-trial-tenant-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const tenantId = btn.getAttribute('data-extend-trial-tenant-id');
+        const tenant = tenants.find(t => t.id === tenantId);
+        if (!tenant) return;
+        const input = prompt(`Extend the trial for "${tenant.name}" by how many days?`, '7');
+        if (input === null) return;
+        const days = Number.parseInt(input, 10);
+        if (!Number.isFinite(days) || days < 1 || days > 365) {
+          toast.warning('Enter a number of days between 1 and 365.');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          await api.extendTenantTrial(tenantId, days);
+          toast.success(`${tenant.name}'s trial extended by ${days} day(s)`);
+          await syncTenantsFromApi(true);
+          renderTenantsComponent(container);
+        } catch (err) {
+          toast.error(err.message || 'Failed to extend trial');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-end-trial-tenant-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const tenantId = btn.getAttribute('data-end-trial-tenant-id');
+        const tenant = tenants.find(t => t.id === tenantId);
+        if (!tenant) return;
+        if (!confirm(`End the trial for "${tenant.name}" now?\n\nThe trial will stop immediately and the workspace will need a paid plan to continue.`)) return;
+        btn.disabled = true;
+        try {
+          await api.endTenantTrial(tenantId);
+          toast.success(`${tenant.name}'s trial ended`);
+          await syncTenantsFromApi(true);
+          renderTenantsComponent(container);
+        } catch (err) {
+          toast.error(err.message || 'Failed to end trial');
+          btn.disabled = false;
+        }
+      });
+    });
+
     container.querySelectorAll('[data-archive-tenant-id]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const tenantId = btn.getAttribute('data-archive-tenant-id');
@@ -526,6 +597,14 @@ export function renderTenantsComponent(container) {
     openNewTenantModal();
   });
 
+    document.getElementById('landing-content-btn')?.addEventListener('click', () => {
+    openLandingContentModal();
+  });
+
+    document.getElementById('swipe-settings-btn')?.addEventListener('click', () => {
+    openSwipeSettingsModal();
+  });
+
   document.getElementById('access-requests-btn')?.addEventListener('click', () => {
     openAccessRequestsModal();
   });
@@ -588,6 +667,267 @@ export function renderTenantsComponent(container) {
 
   // Load pending PRO upgrade requests (bank-transfer flow)
   loadUpgradeRequests(container);
+}
+
+async function openSwipeSettingsModal() {
+  let cfg;
+  try {
+    cfg = await api.getSwipeSettings();
+  } catch (err) {
+    toast.error(err.message || 'Failed to load Swipe settings');
+    return;
+  }
+
+  const inputClass = 'w-full h-9 px-3 rounded-lg border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none';
+  const selectClass = 'w-full h-9 px-3 rounded-lg border border-slate-200 text-sm font-semibold bg-white focus:border-orange-400 focus:outline-none';
+
+  const content = `
+    <div class="space-y-4">
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 leading-relaxed">
+        Swipe collects one-off payments. A completed payment activates or renews the tenant's plan for the paid period.
+        No card data touches BoliFlow. Secrets are stored server-side and never returned to this page.
+      </div>
+
+      <label class="flex items-center gap-2 text-sm font-bold text-slate-800">
+        <input id="swipe-enabled" type="checkbox" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4" />
+        Enable Swipe payments
+      </label>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Environment</label>
+          <select id="swipe-environment" class="${selectClass}">
+            ${['development', 'production', 'mock'].map(env => `<option value="${env}" ${cfg.environment === env ? 'selected' : ''}>${env}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Currency</label>
+          <select id="swipe-currency" class="${selectClass}">
+            ${['MVR', 'USD'].map(cur => `<option value="${cur}" ${cfg.currency === cur ? 'selected' : ''}>${cur}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Payment type</label>
+          <select id="swipe-payment-type" class="${selectClass}">
+            ${['QR', 'LINK'].map(type => `<option value="${type}" ${cfg.paymentType === type ? 'selected' : ''}>${type}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Base URL override (optional)</label>
+          <input id="swipe-base-url" value="${esc(cfg.baseUrl || '')}" placeholder="Auto from environment" class="${inputClass}" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Client ID</label>
+        <input id="swipe-client-id" value="${esc(cfg.clientId || '')}" placeholder="From merchant.swipe.mv → Settings → API Access" class="${inputClass}" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Client Secret</label>
+        <input id="swipe-client-secret" type="password" placeholder="${cfg.clientSecretSet ? '•••••••• (leave blank to keep)' : 'Required'}" class="${inputClass}" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Webhook Secret</label>
+        <input id="swipe-webhook-secret" type="password" placeholder="${cfg.webhookSecretSet ? '•••••••• (leave blank to keep)' : 'whsec_...'}" class="${inputClass}" />
+      </div>
+
+      <div class="rounded-xl border border-slate-200 p-3">
+        <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">Webhook URL (paste into Swipe)</div>
+        <div class="text-xs font-mono text-slate-700 break-all mt-1">${esc(cfg.webhookUrl || (location.origin + '/api/billing/webhooks/swipe'))}</div>
+        <p class="text-[10px] text-slate-400 mt-1.5">Save the settings first, then use Test Connection.</p>
+      </div>
+    </div>
+  `;
+
+  const footer = `
+    <div class="flex flex-wrap gap-3">
+      ${BoliButton({ id: 'cancel-swipe-btn', label: 'Cancel', variant: 'secondary' })}
+      ${BoliButton({ id: 'test-swipe-btn', label: 'Test Connection', variant: 'secondary', icon: '🔌' })}
+      ${BoliButton({ id: 'save-swipe-btn', label: 'Save Payments', variant: 'primary', icon: '💾', className: 'flex-1' })}
+    </div>
+  `;
+
+  openBoliModalWithFooter({ id: 'swipe-settings-modal', title: 'Swipe Payments', content, footer, size: 'lg' });
+
+  setTimeout(() => {
+    document.getElementById('cancel-swipe-btn')?.addEventListener('click', closeBoliModal);
+
+    document.getElementById('test-swipe-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('test-swipe-btn');
+      if (!btn) return;
+      btn.disabled = true;
+      btn.textContent = 'Testing...';
+      try {
+        const result = await api.testSwipeSettings();
+        const scopes = Array.isArray(result?.scopes) ? ` (${result.scopes.length} scopes)` : '';
+        toast.success(`Swipe connection OK${scopes}`);
+      } catch (err) {
+        toast.error(err.message || 'Swipe connection failed');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔌 Test Connection';
+      }
+    });
+
+    document.getElementById('save-swipe-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('save-swipe-btn');
+      if (!btn) return;
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      try {
+        const payload = {
+          enabled: !!document.getElementById('swipe-enabled')?.checked,
+          environment: document.getElementById('swipe-environment')?.value || 'development',
+          baseUrl: (document.getElementById('swipe-base-url')?.value || '').trim(),
+          clientId: (document.getElementById('swipe-client-id')?.value || '').trim(),
+          currency: document.getElementById('swipe-currency')?.value || 'MVR',
+          paymentType: document.getElementById('swipe-payment-type')?.value || 'QR',
+        };
+
+        const clientSecret = (document.getElementById('swipe-client-secret')?.value || '').trim();
+        if (clientSecret) payload.clientSecret = clientSecret;
+
+        const webhookSecret = (document.getElementById('swipe-webhook-secret')?.value || '').trim();
+        if (webhookSecret) payload.webhookSecret = webhookSecret;
+
+        await api.saveSwipeSettings(payload);
+        toast.success('Swipe settings saved');
+        closeBoliModal();
+      } catch (err) {
+        toast.error(err.message || 'Failed to save Swipe settings');
+        btn.disabled = false;
+        btn.textContent = '💾 Save Payments';
+      }
+    });
+  }, 0);
+}
+
+async function openLandingContentModal() {
+  let cfg;
+  try {
+    cfg = await api.getAdminLandingConfig();
+  } catch (err) {
+    toast.error(err.message || 'Failed to load landing page content');
+    return;
+  }
+
+  const inputClass = 'w-full h-9 px-3 rounded-lg border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none';
+  const planKeys = ['STANDARD', 'PRO', 'ENTERPRISE'];
+
+  const content = `
+    <div class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Currency symbol</label>
+        <input id="landing-currency" value="${esc(cfg.currency || '$')}" maxlength="8" class="${inputClass}" />
+      </div>
+      ${planKeys.map(key => `
+        <div class="rounded-2xl border border-slate-200 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h4 class="font-extrabold text-slate-900 text-sm">${PLAN_LABELS[key]}</h4>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-slate-500">Price / mo</span>
+              <input id="landing-price-${key}" type="number" min="0" step="0.01" value="${Number(cfg.plans?.[key]?.price ?? PLAN_MRR[key])}" class="w-28 h-9 px-3 rounded-lg border border-slate-200 text-sm font-bold focus:border-orange-400 focus:outline-none" />
+            </div>
+          </div>
+          <input id="landing-tagline-${key}" value="${esc(cfg.plans?.[key]?.tagline || '')}" placeholder="Short tagline" class="${inputClass} mt-3" />
+          <textarea id="landing-features-${key}" rows="4" placeholder="One feature per line" class="w-full px-3 py-2 mt-2 rounded-lg border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none">${esc((cfg.plans?.[key]?.features || []).join('\n'))}</textarea>
+        </div>
+      `).join('')}
+      <div class="rounded-2xl border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h4 class="font-extrabold text-slate-900 text-sm">Testimonials</h4>
+            <p class="text-[11px] text-slate-400">Shown on the landing page. Remove all to hide the testimonial content.</p>
+          </div>
+          <button type="button" id="landing-add-testimonial" class="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">+ Add</button>
+        </div>
+        <div id="landing-testimonials-edit" class="space-y-3"></div>
+      </div>
+    </div>
+  `;
+
+  const footer = `
+    <div class="flex gap-3">
+      ${BoliButton({ id: 'cancel-landing-btn', label: 'Cancel', variant: 'secondary' })}
+      ${BoliButton({ id: 'landing-save-btn', label: 'Save Landing Page', variant: 'primary', icon: '💾', className: 'flex-1' })}
+    </div>
+  `;
+
+  openBoliModalWithFooter({ id: 'landing-content-modal', title: 'Landing Page Content', content, footer, size: 'lg' });
+
+  setTimeout(() => {
+    const list = document.getElementById('landing-testimonials-edit');
+
+    const addTestimonial = (t = { name: '', business: '', quote: '', rating: 5 }) => {
+      if (!list) return;
+      const row = document.createElement('div');
+      row.className = 'landing-testimonial-row rounded-xl border border-slate-200 p-3 space-y-2';
+      row.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input data-t-name value="${esc(t.name)}" placeholder="Name" class="h-9 px-3 rounded-lg border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none" />
+          <input data-t-business value="${esc(t.business)}" placeholder="Business / location" class="h-9 px-3 rounded-lg border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none" />
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-[11px] font-bold text-slate-500">Rating</label>
+          <select data-t-rating class="h-8 px-2 rounded-lg border border-slate-200 text-xs font-bold bg-white focus:border-orange-400 focus:outline-none">
+            ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(t.rating) === n ? 'selected' : ''}>${'★'.repeat(n)}</option>`).join('')}
+          </select>
+          <button type="button" data-t-remove class="ml-auto text-[11px] font-bold text-red-500 hover:text-red-700">Remove</button>
+        </div>
+        <textarea data-t-quote rows="2" placeholder="Quote" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-semibold focus:border-orange-400 focus:outline-none">${esc(t.quote)}</textarea>
+      `;
+      list.appendChild(row);
+      row.querySelector('[data-t-remove]')?.addEventListener('click', () => row.remove());
+    };
+
+    (cfg.testimonials || []).forEach(addTestimonial);
+    document.getElementById('landing-add-testimonial')?.addEventListener('click', () => addTestimonial());
+
+    document.getElementById('cancel-landing-btn')?.addEventListener('click', closeBoliModal);
+
+    document.getElementById('landing-save-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('landing-save-btn');
+      if (!btn) return;
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      try {
+        const payload = {
+          currency: (document.getElementById('landing-currency')?.value || '$').trim() || '$',
+          plans: {},
+          testimonials: Array.from(document.querySelectorAll('.landing-testimonial-row')).map(row => ({
+            name: row.querySelector('[data-t-name]')?.value.trim() || '',
+            business: row.querySelector('[data-t-business]')?.value.trim() || '',
+            quote: row.querySelector('[data-t-quote]')?.value.trim() || '',
+            rating: Number(row.querySelector('[data-t-rating]')?.value) || 5,
+          })).filter(t => t.name && t.quote),
+        };
+
+        for (const key of planKeys) {
+          payload.plans[key] = {
+            price: Number(document.getElementById(`landing-price-${key}`)?.value) || 0,
+            tagline: (document.getElementById(`landing-tagline-${key}`)?.value || '').trim(),
+            features: (document.getElementById(`landing-features-${key}`)?.value || '')
+              .split('\n')
+              .map(line => line.trim())
+              .filter(Boolean),
+          };
+        }
+
+        await api.saveLandingConfig(payload);
+        toast.success('Landing page updated');
+        closeBoliModal();
+        await syncTenantsFromApi(true);
+        const mainContent = document.getElementById('main-content');
+        if (mainContent) renderTenantsComponent(mainContent);
+      } catch (err) {
+        toast.error(err.message || 'Failed to save landing page content');
+        btn.disabled = false;
+        btn.textContent = 'Save Landing Page';
+      }
+    });
+  }, 0);
 }
 
 async function openNewTenantModal() {

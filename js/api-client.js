@@ -517,6 +517,70 @@ class ApiClient {
     return this.request(`/tenants/${id}`, { method: 'DELETE' });
   }
 
+  async extendTenantTrial(id, days) {
+    return this.request(`/tenants/${id}/trial/extend`, {
+      method: 'POST',
+      body: JSON.stringify({ days }),
+    });
+  }
+
+  async endTenantTrial(id) {
+    return this.request(`/tenants/${id}/trial/end`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  // ── Landing page content ────────────────────────────
+  async getLandingConfig() {
+    return this.request('/public/landing');
+  }
+
+  async getAdminLandingConfig() {
+    return this.request('/admin/landing');
+  }
+
+  async saveLandingConfig(data) {
+    return this.request('/admin/landing', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // ── Billing / Swipe ─────────────────────────────────
+  async getBillingConfig() {
+    return this.request('/billing/config');
+  }
+
+  async createBillingCheckout(data) {
+    return this.request('/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getBillingOrder(id) {
+    return this.request(`/billing/orders/${encodeURIComponent(id)}`);
+  }
+
+  async getSwipeSettings() {
+    return this.request('/admin/swipe');
+  }
+
+  async saveSwipeSettings(data) {
+    return this.request('/admin/swipe', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async testSwipeSettings() {
+    return this.request('/admin/swipe/test', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
   // ── Platform Assets (domains & buckets, SUPER_ADMIN) ──
   async getDomains(tenantId) {
     return this.request(`/platform-assets/${tenantId}/domains`);

@@ -12,6 +12,7 @@ import { openBoliModalWithFooter, closeBoliModal } from '../../src/ui/modal.js';
 import { getDenominations } from '../../src/modules/pos/cash-count.js';
 import { toast } from '../toast.js';
 import { api } from '../api-client.js';
+import { openPlanChooser } from './billing.js';
 
 function formatCurrency(val, sym = '$') { return `${sym}${Number(val || 0).toFixed(2)}`; }
 
@@ -85,6 +86,19 @@ function openUpgradeModal() {
         toast.error('You need an internet connection to request an upgrade');
         return;
       }
+
+      // Prefer Swipe checkout when it is configured.
+      try {
+        const billing = await api.getBillingConfig();
+        if (billing?.enabled) {
+          closeBoliModal();
+          openPlanChooser({ onPaid: () => location.reload() });
+          return;
+        }
+      } catch {
+        // Fall through to the bank-transfer request flow.
+      }
+
       const btn = document.getElementById('upgrade-cta-btn');
       if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Sending…'; }
       try {
@@ -394,6 +408,7 @@ export function renderSettingsComponent(container) {
                 <p class="text-xs text-slate-300 mt-1">Multi-location POS, Kitchen Display, cloud sync & automated reports.</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
+                ${BoliButton({ id: 'billing-plans-btn', label: 'Upgrade / Renew', variant: 'primary', icon: '💳' })}
                 ${BoliButton({ id: 'export-json-btn', label: 'Export Snapshot', variant: 'secondary', icon: '💾' })}
                 ${BoliButton({ id: 'restore-backup-btn', label: 'Restore Backup', variant: 'secondary', icon: '📥' })}
               </div>
@@ -914,6 +929,10 @@ export function renderSettingsComponent(container) {
   });
 
   // Export Complete Enterprise Snapshot
+  document.getElementById('billing-plans-btn')?.addEventListener('click', () => {
+    openPlanChooser({ onPaid: () => location.reload() });
+  });
+
   document.getElementById('export-json-btn')?.addEventListener('click', () => {
     const snapshot = store.createSnapshot();
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
