@@ -19,6 +19,8 @@ async function main() {
   assert.equal(getTenantBlockReason({ status: 'SUSPENDED' })?.reason, 'suspended');
   assert.equal(getTenantBlockReason({ status: 'ARCHIVED' })?.reason, 'archived');
   assert.equal(getTenantBlockReason({ status: 'ACTIVE', subscription: { status: 'EXPIRED' } })?.reason, 'expired');
+  assert.equal(getTenantBlockReason({ status: 'ACTIVE', subscription: { status: 'ACTIVE', periodEndsAt: past } })?.reason, 'expired');
+  assert.equal(getTenantBlockReason({ status: 'ACTIVE', subscription: { status: 'ACTIVE', periodEndsAt: future } }), null);
 
   // ── Outlet limits ──
   const app = Fastify();

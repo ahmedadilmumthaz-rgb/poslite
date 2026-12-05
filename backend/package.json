@@ -13,7 +13,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "test:guards": "tsx test/tenant-guards.ts",
-    "test:plans": "tsx test/plan-limits.ts"
+    "test:plans": "tsx test/plan-limits.ts",
+    "test:swipe": "tsx test/swipe-webhooks.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1122.0",

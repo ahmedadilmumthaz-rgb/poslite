@@ -6,6 +6,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { changeTenantStatus } from '../../services/tenant-lifecycle';
 import { getPlan, getPlanLimits, trialEndsAt as computeTrialEndsAt } from '../../config/plans';
+import { getLandingContent, LandingContent } from '../../services/landing-content';
 
 const tenantStatusSchema = z.enum(['ACTIVE', 'TRIALING', 'SUSPENDED', 'CANCELLED', 'ARCHIVED']);
 const planSchema = z.enum(['STANDARD', 'PRO', 'ENTERPRISE']);
@@ -29,6 +30,10 @@ const archiveTenantSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 
+const extendTrialSchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(7),
+});
+
 const auditQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(50),
@@ -36,7 +41,7 @@ const auditQuerySchema = z.object({
 
 const tenantDetailInclude = {
   _count: { select: { users: true, outlets: true, orders: true } },
-  subscription: { select: { plan: true, status: true } },
+  subscription: { select: { plan: true, status: true, trialEndsAt: true } },
   domains: { select: { domain: true }, orderBy: { createdAt: 'asc' as const }, take: 1 },
   users: {
     where: { role: { in: [UserRole.OWNER, UserRole.MANAGER] } },
@@ -47,20 +52,40 @@ const tenantDetailInclude = {
 } satisfies Prisma.TenantInclude;
 
 type TenantRecord = Prisma.TenantGetPayload<{ include: typeof tenantDetailInclude }>;
+type PriceMap = Record<string, number>;
 
-function toDto(t: TenantRecord) {
+function priceMap(landing: LandingContent): PriceMap {
+  return {
+    STANDARD: landing.plans.STANDARD.price,
+    PRO: landing.plans.PRO.price,
+    ENTERPRISE: landing.plans.ENTERPRISE.price,
+  };
+}
+
+function toDto(t: TenantRecord, prices: PriceMap) {
+  const subscriptionStatus = t.subscription?.status ?? null;
+  const trialEndsAt = t.subscription?.trialEndsAt ?? null;
+  const trialDaysLeft =
+    subscriptionStatus === 'TRIAL' && trialEndsAt
+      ? Math.max(0, Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+      : null;
+
   return {
     id: t.id,
     name: t.name,
     slug: t.slug,
     status: t.status,
     plan: t.subscription?.plan || t.plan,
+    mrr: prices[t.subscription?.plan || t.plan] ?? getPlan(t.plan).mrr,
     createdAt: t.createdAt,
     usersCount: t._count.users,
     outletsCount: t._count.outlets,
     ordersCount: t._count.orders,
     contactEmail: t.users[0]?.email ?? null,
     domains: t.domains,
+    subscriptionStatus,
+    trialEndsAt,
+    trialDaysLeft,
   };
 }
 
@@ -95,8 +120,9 @@ export async function tenantRoutes(fastify: FastifyInstance) {
   fastify.get('/stats', { preHandler: guard }, async () => {
     const base: Prisma.TenantWhereInput = { deletedAt: null };
 
-    const [total, grouped, archived, totalOutlets, subscriptions, withoutSubscription] =
+    const [landing, total, grouped, archived, totalOutlets, subscriptions, withoutSubscription] =
       await Promise.all([
+        getLandingContent(fastify.prisma),
         fastify.prisma.tenant.count({ where: base }),
         fastify.prisma.tenant.groupBy({
           by: ['status'],
@@ -115,12 +141,13 @@ export async function tenantRoutes(fastify: FastifyInstance) {
         }),
       ]);
 
+    const prices = priceMap(landing);
     const statusCount = (status: string) =>
       grouped.find((g) => g.status === status)?._count._all ?? 0;
 
     const mrr =
-      subscriptions.reduce((sum, s) => sum + getPlan(s.plan).mrr, 0) +
-      withoutSubscription.reduce((sum, t) => sum + getPlan(t.plan).mrr, 0);
+      subscriptions.reduce((sum, s) => sum + (prices[s.plan] ?? getPlan(s.plan).mrr), 0) +
+      withoutSubscription.reduce((sum, t) => sum + (prices[t.plan] ?? getPlan(t.plan).mrr), 0);
 
     return {
       total,
@@ -141,19 +168,25 @@ export async function tenantRoutes(fastify: FastifyInstance) {
     const where = buildWhere(query);
     const skip = (query.page - 1) * query.pageSize;
 
-    const [total, tenants] = await fastify.prisma.$transaction([
-      fastify.prisma.tenant.count({ where }),
-      fastify.prisma.tenant.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: query.pageSize,
-        include: tenantDetailInclude,
-      }),
+    const [landing, result] = await Promise.all([
+      getLandingContent(fastify.prisma),
+      fastify.prisma.$transaction([
+        fastify.prisma.tenant.count({ where }),
+        fastify.prisma.tenant.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: query.pageSize,
+          include: tenantDetailInclude,
+        }),
+      ]),
     ]);
 
+    const [total, tenants] = result;
+    const prices = priceMap(landing);
+
     return {
-      data: tenants.map(toDto),
+      data: tenants.map((t) => toDto(t, prices)),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -164,13 +197,16 @@ export async function tenantRoutes(fastify: FastifyInstance) {
   // GET /api/tenants/:id
   fastify.get('/:id', { preHandler: guard }, async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string };
-    const tenant = await fastify.prisma.tenant.findFirst({
-      where: { id, deletedAt: null },
-      include: tenantDetailInclude,
-    });
+    const [tenant, landing] = await Promise.all([
+      fastify.prisma.tenant.findFirst({
+        where: { id, deletedAt: null },
+        include: tenantDetailInclude,
+      }),
+      getLandingContent(fastify.prisma),
+    ]);
 
     if (!tenant) return reply.status(404).send({ error: 'Tenant not found' });
-    return toDto(tenant);
+    return toDto(tenant, priceMap(landing));
   });
 
   // GET /api/tenants/:id/audit — recent lifecycle audit trail
@@ -311,11 +347,121 @@ export async function tenantRoutes(fastify: FastifyInstance) {
       return { success: true, archived: true, tenantId: id, status: 'ARCHIVED' };
     }
 
+    const [tenant, landing] = await Promise.all([
+      fastify.prisma.tenant.findFirst({
+        where: { id, deletedAt: null },
+        include: tenantDetailInclude,
+      }),
+      getLandingContent(fastify.prisma),
+    ]);
+    return tenant ? toDto(tenant, priceMap(landing)) : { success: true, tenantId: id };
+  });
+
+  // POST /api/tenants/:id/trial/extend — add days to the current trial
+  fastify.post('/:id/trial/extend', { preHandler: guard }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as { id: string };
+    const body = extendTrialSchema.parse(request.body || {});
+
     const tenant = await fastify.prisma.tenant.findFirst({
       where: { id, deletedAt: null },
-      include: tenantDetailInclude,
+      select: { id: true, status: true, plan: true },
     });
-    return tenant ? toDto(tenant) : { success: true, tenantId: id };
+    if (!tenant) return reply.status(404).send({ error: 'Tenant not found' });
+
+    const subscription = await fastify.prisma.subscription.findUnique({
+      where: { tenantId: id },
+      select: { trialEndsAt: true },
+    });
+
+    const now = new Date();
+    const base =
+      subscription?.trialEndsAt && new Date(subscription.trialEndsAt).getTime() > now.getTime()
+        ? new Date(subscription.trialEndsAt)
+        : now;
+    const nextTrialEnd = new Date(base.getTime() + body.days * 24 * 60 * 60 * 1000);
+
+    await fastify.prisma.$transaction(async (tx) => {
+      await tx.subscription.upsert({
+        where: { tenantId: id },
+        create: { tenantId: id, plan: tenant.plan, status: 'TRIAL', trialEndsAt: nextTrialEnd },
+        update: { status: 'TRIAL', trialEndsAt: nextTrialEnd },
+      });
+
+      // Do not silently unsuspend a tenant; only live tenants become TRIALING.
+      if (['ACTIVE', 'TRIALING'].includes(tenant.status)) {
+        await changeTenantStatus(tx, {
+          tenantId: id,
+          status: 'TRIALING',
+          reason: 'trial extended',
+          actorId: request.user.id,
+        });
+      }
+
+      await tx.tenantAuditLog.create({
+        data: {
+          tenantId: id,
+          actorId: request.user.id,
+          action: 'TRIAL_EXTENDED',
+          reason: 'manual',
+          metadata: {
+            days: body.days,
+            from: subscription?.trialEndsAt ? new Date(subscription.trialEndsAt).toISOString() : null,
+            to: nextTrialEnd.toISOString(),
+          },
+        },
+      });
+    });
+
+    const [updated, landing] = await Promise.all([
+      fastify.prisma.tenant.findFirst({ where: { id, deletedAt: null }, include: tenantDetailInclude }),
+      getLandingContent(fastify.prisma),
+    ]);
+    return updated ? toDto(updated, priceMap(landing)) : { success: true, tenantId: id };
+  });
+
+  // POST /api/tenants/:id/trial/end — end the trial immediately
+  fastify.post('/:id/trial/end', { preHandler: guard }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as { id: string };
+
+    const tenant = await fastify.prisma.tenant.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, status: true, plan: true },
+    });
+    if (!tenant) return reply.status(404).send({ error: 'Tenant not found' });
+
+    const now = new Date();
+    await fastify.prisma.$transaction(async (tx) => {
+      await tx.subscription.upsert({
+        where: { tenantId: id },
+        create: { tenantId: id, plan: tenant.plan, status: 'EXPIRED', trialEndsAt: now },
+        update: { status: 'EXPIRED', trialEndsAt: now },
+      });
+
+      if (tenant.status === 'TRIALING') {
+        await changeTenantStatus(tx, {
+          tenantId: id,
+          status: 'ACTIVE',
+          reason: 'trial ended',
+          actorId: request.user.id,
+        });
+      }
+
+      await tx.tenantAuditLog.create({
+        data: {
+          tenantId: id,
+          actorId: request.user.id,
+          action: 'TRIAL_ENDED',
+          reason: 'manual',
+          metadata: { at: now.toISOString() },
+        },
+      });
+    });
+
+    const [updated, landing] = await Promise.all([
+      fastify.prisma.tenant.findFirst({ where: { id, deletedAt: null }, include: tenantDetailInclude }),
+      getLandingContent(fastify.prisma),
+    ]);
+    return updated ? toDto(updated, priceMap(landing)) : { success: true, tenantId: id };
   });
 
   // DELETE /api/tenants/:id — archive (soft delete)

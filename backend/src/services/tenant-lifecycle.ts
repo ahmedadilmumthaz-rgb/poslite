@@ -9,7 +9,7 @@ type TenantDb = Prisma.TransactionClient | PrismaClient;
 export interface TenantBlockState {
   deletedAt?: Date | null;
   status?: string;
-  subscription?: { status?: string; trialEndsAt?: Date | null } | null;
+  subscription?: { status?: string; trialEndsAt?: Date | null; periodEndsAt?: Date | null } | null;
 }
 
 /**
@@ -37,6 +37,9 @@ export function getTenantBlockReason(
   }
   if (sub?.status === 'TRIAL' && sub.trialEndsAt && new Date(sub.trialEndsAt).getTime() < Date.now()) {
     return { reason: 'trial_expired', message: 'Your trial has expired. Please upgrade to continue.' };
+  }
+  if (sub?.status === 'ACTIVE' && sub.periodEndsAt && new Date(sub.periodEndsAt).getTime() < Date.now()) {
+    return { reason: 'expired', message: 'Your subscription has ended. Please renew to continue.' };
   }
 
   return null;

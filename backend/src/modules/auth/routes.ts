@@ -178,8 +178,14 @@ export async function authRoutes(fastify: FastifyInstance) {
       return reply.status(401).send({ error: 'Invalid credentials' });
     }
 
-    const blocked = getTenantBlockReason(user.tenant);
-    if (blocked) {
+    const tenantStatus = user.tenant.status;
+    if (tenantStatus === 'SUSPENDED' || tenantStatus === 'CANCELLED') {
+      const blocked = {
+        reason: tenantStatus === 'SUSPENDED' ? 'suspended' : 'cancelled',
+        message: tenantStatus === 'SUSPENDED'
+          ? 'Your account has been suspended. Please contact support.'
+          : 'This account has been cancelled. Please contact support.',
+      };
       logger.auth({ action: 'login_blocked', userId: user.id, tenantId: user.tenantId, ip, error: blocked.reason });
       return reply.status(403).send({ error: 'Subscription inactive', ...blocked });
     }
@@ -296,9 +302,15 @@ export async function authRoutes(fastify: FastifyInstance) {
         return reply.status(401).send({ error: 'Invalid refresh token' });
       }
 
-      const blocked = getTenantBlockReason(user.tenant);
-      if (blocked) {
-        return reply.status(403).send({ error: 'Subscription inactive', ...blocked });
+      // Allow expired trials/subscriptions to refresh so the in-app paywall
+      // can load. Suspended/cancelled/archived tenants stay blocked.
+      if (user.tenant.deletedAt || ['ARCHIVED', 'SUSPENDED', 'CANCELLED'].includes(user.tenant.status)) {
+        return reply.status(403).send({
+          error: 'Subscription inactive',
+          reason: user.tenant.deletedAt || user.tenant.status === 'ARCHIVED' ? 'archived'
+            : user.tenant.status === 'SUSPENDED' ? 'suspended' : 'cancelled',
+          message: 'This account is not active. Please contact support.',
+        });
       }
 
       const newToken = fastify.jwt.sign({
@@ -500,6 +512,28 @@ export async function authRoutes(fastify: FastifyInstance) {
         reason: 'expired',
         message: 'Your subscription has expired. Please renew to continue.',
       });
+    }
+
+    if (subscription && subscription.status === 'ACTIVE' && subscription.periodEndsAt) {
+      const periodEnd = new Date(subscription.periodEndsAt);
+      if (periodEnd < new Date()) {
+        return reply.status(403).send({
+          allowed: false,
+          reason: 'expired',
+          message: 'Your subscription has ended. Please renew to continue.',
+          periodEndsAt: subscription.periodEndsAt,
+        });
+      }
+
+      const daysLeft = Math.ceil((periodEnd.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      return {
+        allowed: true,
+        reason: 'active',
+        plan: tenant.plan,
+        periodEndsAt: subscription.periodEndsAt,
+        daysLeft,
+        warning: daysLeft <= 3,
+      };
     }
 
     if (subscription && subscription.status === 'TRIAL' && subscription.trialEndsAt) {

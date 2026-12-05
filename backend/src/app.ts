@@ -37,6 +37,8 @@ import { stockTransferRoutes } from './modules/stock-transfers/routes';
 import { giftCardRoutes } from './modules/gift-cards/routes';
 import { reservationRoutes } from './modules/reservations/routes';
 import { eventRoutes } from './modules/events/routes';
+import { landingPublicRoutes, landingAdminRoutes } from './modules/landing/routes';
+import { billingRoutes, billingAdminRoutes } from './modules/billing/routes';
 import { emailService } from './services/email';
 import { ensureBucket } from './services/storage';
 import { startScheduler } from './services/scheduler';
@@ -58,6 +60,18 @@ const fastify = Fastify({
       options: { colorize: true, translateTime: 'HH:MM:ss' },
     } : undefined,
   },
+});
+
+// Preserve the raw JSON bytes for Swipe webhook signature verification.
+// Every other JSON route still receives the parsed object.
+fastify.removeContentTypeParser('application/json');
+fastify.addContentTypeParser('application/json', { parseAs: 'buffer' }, (request, body, done) => {
+  (request as any).rawBody = body;
+  try {
+    done(null, body.length ? JSON.parse(body.toString('utf8')) : {});
+  } catch (err) {
+    done(err as Error);
+  }
 });
 
 // Register plugins
@@ -252,6 +266,10 @@ async function bootstrap() {
   await fastify.register(giftCardRoutes, { prefix: '/api/gift-cards' });
   await fastify.register(reservationRoutes, { prefix: '/api/reservations' });
   await fastify.register(eventRoutes, { prefix: '/api/events' });
+  await fastify.register(landingPublicRoutes, { prefix: '/api/public/landing' });
+  await fastify.register(landingAdminRoutes, { prefix: '/api/admin/landing' });
+  await fastify.register(billingRoutes, { prefix: '/api/billing' });
+  await fastify.register(billingAdminRoutes, { prefix: '/api/admin/swipe' });
 
   // Ensure the object-storage bucket is reachable, but never block startup on
   // it — a slow/unavailable S3 endpoint must not keep the API from booting.

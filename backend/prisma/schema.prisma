@@ -131,6 +131,7 @@ model Tenant {
   stockTransfers  StockTransfer[]
   giftCards       GiftCard[]
   reservations    Reservation[]
+  billingOrders   BillingOrder[]
 
   @@index([deletedAt])
   @@index([status, deletedAt])
@@ -152,6 +153,15 @@ model TenantAuditLog {
   @@index([tenantId, createdAt])
   @@index([action])
   @@map("tenant_audit_logs")
+}
+
+model PlatformContent {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_content")
 }
 
 model User {
@@ -428,10 +438,63 @@ model Subscription {
   plan        PlanType  @default(STANDARD)
   status      String    @default("TRIAL")
   trialEndsAt DateTime?
+  periodEndsAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@map("subscriptions")
+}
+
+model SwipeSettings {
+  id            String   @id @default("default")
+  enabled       Boolean  @default(false)
+  environment   String   @default("development")
+  baseUrl       String?
+  clientId      String?
+  clientSecret  String?
+  webhookSecret String?
+  currency      String   @default("MVR")
+  paymentType   String   @default("QR")
+  updatedBy     String?
+  updatedAt     DateTime @updatedAt
+
+  @@map("swipe_settings")
+}
+
+model BillingOrder {
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan           PlanType
+  period         String    @default("MONTH")
+  amount         Float
+  currency       String
+  status         String    @default("PENDING")
+  swipePaymentId String?   @unique
+  swipeReference String?   @unique
+  swipeShortCode String?
+  qrPngBase64    String?   @db.Text
+  paymentUrl     String?
+  description    String?
+  expiresAt      DateTime?
+  paidAt         DateTime?
+  raw            Json?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, status])
+  @@index([tenantId, plan, period, status])
+  @@index([createdAt])
+  @@map("billing_orders")
+}
+
+model SwipeWebhookEvent {
+  webhookId  String   @id
+  eventType  String?
+  payload    Json?
+  receivedAt DateTime @default(now())
+
+  @@map("swipe_webhook_events")
 }
 
 model UpgradeRequest {
