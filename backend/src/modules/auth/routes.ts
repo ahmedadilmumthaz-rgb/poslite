@@ -8,6 +8,8 @@ import { emailService } from '../../services/email';
 import { logger } from '../../utils/logger';
 import { getEnv } from '../../config/env';
 import { getRedisClient } from '../../config/redis';
+import { getPlan, getPlanLimits } from '../../config/plans';
+import { getTenantBlockReason } from '../../services/tenant-lifecycle';
 
 // Strong password: 8+ chars, 1 uppercase, 1 lowercase, 1 number
 const passwordSchema = z.string()
@@ -160,7 +162,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     const user = await fastify.prisma.user.findUnique({
       where: { email: body.email },
-      include: { tenant: true },
+      include: { tenant: { include: { subscription: true } } },
     });
 
     if (!user || !user.active || user.tenant.deletedAt || user.tenant.status === 'ARCHIVED') {
@@ -174,6 +176,12 @@ export async function authRoutes(fastify: FastifyInstance) {
       await recordFailure(body.email);
       logger.auth({ action: 'login_failed', userId: user.id, tenantId: user.tenantId, ip, error: 'invalid_password' });
       return reply.status(401).send({ error: 'Invalid credentials' });
+    }
+
+    const blocked = getTenantBlockReason(user.tenant);
+    if (blocked) {
+      logger.auth({ action: 'login_blocked', userId: user.id, tenantId: user.tenantId, ip, error: blocked.reason });
+      return reply.status(403).send({ error: 'Subscription inactive', ...blocked });
     }
 
     // Success — clear lockout and attempt counter
@@ -281,10 +289,16 @@ export async function authRoutes(fastify: FastifyInstance) {
 
       const user = await fastify.prisma.user.findUnique({
         where: { id: decoded.id },
+        include: { tenant: { include: { subscription: true } } },
       });
 
       if (!user || !user.active) {
         return reply.status(401).send({ error: 'Invalid refresh token' });
+      }
+
+      const blocked = getTenantBlockReason(user.tenant);
+      if (blocked) {
+        return reply.status(403).send({ error: 'Subscription inactive', ...blocked });
       }
 
       const newToken = fastify.jwt.sign({
@@ -472,6 +486,14 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
+    if (tenant.status === 'CANCELLED') {
+      return reply.status(403).send({
+        allowed: false,
+        reason: 'cancelled',
+        message: 'This account has been cancelled. Please contact support.',
+      });
+    }
+
     if (subscription && subscription.status === 'EXPIRED') {
       return reply.status(403).send({
         allowed: false,
@@ -480,7 +502,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    if (subscription && subscription.trialEndsAt) {
+    if (subscription && subscription.status === 'TRIAL' && subscription.trialEndsAt) {
       const trialEnds = new Date(subscription.trialEndsAt);
       if (trialEnds < new Date()) {
         return reply.status(403).send({
@@ -496,7 +518,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       return {
         allowed: true,
         reason: 'trial_active',
-        plan: subscription.plan || 'FREE',
+        plan: subscription.plan || 'STANDARD',
         trialEndsAt: subscription.trialEndsAt,
         daysLeft,
         warning: daysLeft <= 3,
@@ -537,6 +559,31 @@ export async function authRoutes(fastify: FastifyInstance) {
       }
     } else {
       return reply.status(403).send({ error: 'You are not allowed to invite team members' });
+    }
+
+    // Plan user limit (active users + pending invites)
+    const planTenant = await fastify.prisma.tenant.findFirst({
+      where: { id: tenantId, deletedAt: null },
+      select: { plan: true },
+    });
+    if (!planTenant) {
+      return reply.status(404).send({ error: 'Tenant not found' });
+    }
+    const userLimits = getPlanLimits(planTenant.plan);
+    if (userLimits.users !== null) {
+      const [activeUsers, pendingInvites] = await Promise.all([
+        fastify.prisma.user.count({ where: { tenantId, active: true } }),
+        fastify.prisma.invite.count({
+          where: { tenantId, acceptedAt: null, expiresAt: { gt: new Date() } },
+        }),
+      ]);
+      if (activeUsers + pendingInvites >= userLimits.users) {
+        return reply.status(403).send({
+          error: 'Plan limit reached',
+          code: 'PLAN_LIMIT_USERS',
+          message: `Your ${getPlan(planTenant.plan).label} plan allows ${userLimits.users} user(s). Upgrade to invite more.`,
+        });
+      }
     }
 
     // Check if user already exists
@@ -622,7 +669,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     const invite = await fastify.prisma.invite.findUnique({
       where: { token: body.token },
-      include: { tenant: true },
+      include: { tenant: { include: { subscription: true } } },
     });
 
     if (!invite) {
@@ -637,7 +684,8 @@ export async function authRoutes(fastify: FastifyInstance) {
       return reply.status(410).send({ error: 'This invite has expired. Please request a new one.' });
     }
 
-    if (invite.tenant.deletedAt || invite.tenant.status === 'ARCHIVED') {
+    const blocked = getTenantBlockReason(invite.tenant);
+    if (blocked) {
       return reply.status(410).send({ error: 'The workspace for this invite is no longer available' });
     }
 
@@ -726,12 +774,12 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     const candidates = await fastify.prisma.user.findMany({
       where,
-      include: { tenant: true },
+      include: { tenant: { include: { subscription: true } } },
     });
 
     let matchedUser = null;
     for (const u of candidates) {
-      if (!u.pin || u.tenant?.deletedAt) continue;
+      if (!u.pin || getTenantBlockReason(u.tenant)) continue;
       const ok = u.pin.startsWith('$2')
         ? await bcrypt.compare(body.pin, u.pin)
         : u.pin === body.pin;

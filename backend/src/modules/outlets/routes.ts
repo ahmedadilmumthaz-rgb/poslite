@@ -3,6 +3,7 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { getPlan, getPlanLimits } from '../../config/plans';
 
 export async function outletRoutes(fastify: FastifyInstance) {
   // GET /api/outlets
@@ -32,6 +33,22 @@ export async function outletRoutes(fastify: FastifyInstance) {
     preHandler: [fastify.authenticate, fastify.requirePermission('manage_settings')],
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = createOutletSchema.parse(request.body);
+
+    const tenant = await fastify.prisma.tenant.findFirst({
+      where: { id: request.tenantId, deletedAt: null },
+      select: { plan: true },
+    });
+    const limits = getPlanLimits(tenant?.plan);
+    if (limits.outlets !== null) {
+      const count = await fastify.prisma.outlet.count({ where: { tenantId: request.tenantId } });
+      if (count >= limits.outlets) {
+        return reply.status(403).send({
+          error: 'Plan limit reached',
+          code: 'PLAN_LIMIT_OUTLETS',
+          message: `Your ${getPlan(tenant?.plan).label} plan allows ${limits.outlets} outlet(s). Upgrade to add more.`,
+        });
+      }
+    }
 
     const outlet = await fastify.prisma.outlet.create({
       data: {

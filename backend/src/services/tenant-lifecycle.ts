@@ -6,6 +6,42 @@ import { Prisma, PrismaClient, TenantStatus } from '@prisma/client';
 
 type TenantDb = Prisma.TransactionClient | PrismaClient;
 
+export interface TenantBlockState {
+  deletedAt?: Date | null;
+  status?: string;
+  subscription?: { status?: string; trialEndsAt?: Date | null } | null;
+}
+
+/**
+ * Returns why a tenant may not use the product, or null when it is allowed.
+ * Used by login, refresh and the frontend subscription check so trial and
+ * suspension rules stay consistent.
+ */
+export function getTenantBlockReason(
+  tenant: TenantBlockState | null | undefined
+): { reason: string; message: string } | null {
+  if (!tenant) return null;
+  if (tenant.deletedAt || tenant.status === 'ARCHIVED') {
+    return { reason: 'archived', message: 'This account has been archived. Please contact support.' };
+  }
+  if (tenant.status === 'SUSPENDED') {
+    return { reason: 'suspended', message: 'Your account has been suspended. Please contact support.' };
+  }
+  if (tenant.status === 'CANCELLED') {
+    return { reason: 'cancelled', message: 'This account has been cancelled. Please contact support.' };
+  }
+
+  const sub = tenant.subscription;
+  if (sub?.status === 'EXPIRED') {
+    return { reason: 'expired', message: 'Your subscription has expired. Please renew to continue.' };
+  }
+  if (sub?.status === 'TRIAL' && sub.trialEndsAt && new Date(sub.trialEndsAt).getTime() < Date.now()) {
+    return { reason: 'trial_expired', message: 'Your trial has expired. Please upgrade to continue.' };
+  }
+
+  return null;
+}
+
 export interface ChangeTenantStatusInput {
   tenantId: string;
   status: TenantStatus;
